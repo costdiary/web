@@ -13,7 +13,7 @@
 - 체험용 예시 데이터(app/seed.py)를 그대로 둔 메뉴는 세지 않습니다(예시를 넣은 가게가 많아도 늘지 않게).
 - 프렙(육수·양념장)은 '육수'처럼 재료 가족이 있으면 그 이름으로, 없으면 프렙에 들어간 원재료로 펼쳐 셉니다.
 
-가게 수가 늘수록 추천에서 이 레시피의 점수를 더 올려(store_bonus) 기본 레시피보다 앞에 나오게 합니다.
+다른 가게들에서 많이 팔리는 메뉴(popularity: 최근 30일 판매 수량 + 파는 가게 수)일수록 추천 맨 앞에 옵니다.
 계산은 CACHE_SECONDS 동안 기억해 두고 다시 씁니다.
 """
 from __future__ import annotations
@@ -85,6 +85,9 @@ def _collect(db) -> dict[str, list[dict]]:
     for r in db.execute("SELECT menu_id, ingredient_id, qty FROM menu_items ORDER BY menu_id, position, id").fetchall():
         items[r["menu_id"]].append((r["ingredient_id"], r["qty"]))
     seeds = _seed_signatures()
+    since = time.strftime("%Y-%m-%d", time.gmtime(time.time() - 30 * 86400))
+    sold = {r["menu_id"]: float(r["q"] or 0) for r in db.execute(
+        "SELECT menu_id, SUM(qty) AS q FROM sales_items WHERE day >= ? AND qty > 0 GROUP BY menu_id", (since,)).fetchall()}
 
     def put(lines: dict, ing: dict, qty: float):
         fam = family_of(ing["name"])
@@ -123,7 +126,8 @@ def _collect(db) -> dict[str, list[dict]]:
             else:
                 put(lines, ing, qty)
         if len(lines) >= 2:
-            by_name[mk][m["user_id"]] = {"name": m["name"], "category": m["category"] or "", "lines": lines}
+            by_name[mk][m["user_id"]] = {"name": m["name"], "category": m["category"] or "", "lines": lines,
+                                           "sold": sold.get(mid, 0.0)}
     return {mk: list(({"user_id": u, **v} for u, v in stores.items())) for mk, stores in by_name.items()
             if len(stores) >= MIN_STORES}
 
@@ -170,11 +174,12 @@ def recipes(db, exclude_user_id: int | None = None) -> list[dict]:
         name = top if top_n >= MIN_STORES else (_SERVING.sub("", _PAREN.sub("", top)).strip() or top)
         cat = Counter(s["category"] for s in rows if s["category"]).most_common(1)
         out.append({"name": name, "category": cat[0][0] if cat else "", "aliases": tuple(names),
-                    "lines": lines, "stores": n})
-    out.sort(key=lambda r: (-r["stores"], r["name"]))
+                    "lines": lines, "stores": n, "popularity": popularity(n, sum(s["sold"] for s in rows))})
+    out.sort(key=lambda r: (-r["popularity"], r["name"]))
     return out
 
 
-def store_bonus(stores: int) -> float:
-    """가게 수가 많을수록 추천 점수를 더 올린다(3곳 6점 → 10곳 이상 20점)."""
-    return float(min(20, 6 + 2 * max(0, stores - MIN_STORES)))
+def popularity(stores: int, sold_30d: float) -> float:
+    """얼마나 많이 팔리는 메뉴인지: 최근 30일 여러 가게 판매 수량 합. 판매를 안 적는 가게도 있으니
+    파는 가게 한 곳을 한 달 30그릇으로 쳐서 더한다. 화면에는 숫자를 보여 주지 않고 순서에만 쓴다."""
+    return float(sold_30d) + 30.0 * stores

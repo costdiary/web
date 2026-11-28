@@ -116,3 +116,24 @@ def test_own_store_not_counted():
             assert any(r["name"] == "우리끼리 덮밥" for r in menu_community.recipes(conn))
         finally:
             conn.close()
+
+
+def test_best_sellers_first():
+    """다른 가게에서 많이 팔리는 메뉴가 추천 맨 앞에 온다."""
+    from datetime import date
+    with TestClient(app) as c:
+        for i in range(3):
+            _store(c, f"인기집{i}", [("대박 목살덮밥", [("돼지 목살", 150), ("양파", 40), ("배추김치", 50)]),
+                                    ("조용한 김치목살", [("돼지 목살", 120), ("배추김치", 90), ("양파", 20)])])
+            mid = next(m["id"] for m in c.get("/api/menus", headers=H).json()["items"] if m["name"] == "대박 목살덮밥")
+            r = c.put("/api/sales/items", json={"day": date.today().isoformat(), "menu_id": mid, "qty": 300}, headers=H)
+            assert r.status_code == 200, r.text
+        _signup(c, "새 고깃집")
+        build(c, with_sales=False)
+        menu_community.clear()
+        res = c.get("/api/menu-ideas", headers=H).json()
+        names = [x["name"] for x in res["items"]]
+        assert names[0] == "대박 목살덮밥", names[:6]
+        assert names.index("조용한 김치목살") < names.index("콩나물불고기")
+        assert all("_pop" not in x and "stores" not in x for x in res["items"])
+        assert len(names) > 5  # 화면은 5개씩, 나머지는 더보기

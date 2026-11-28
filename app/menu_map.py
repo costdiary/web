@@ -11,7 +11,7 @@ suggest(): 가게가 이미 사 오는 식자재와 기본 레시피(menu_ideas_
   있을 때만), 자주 파는 메뉴의 기본 레시피(menu_presets, 있을 때만)를 맞춰 보고,
   새로 살 재료가 없거나 1~2개뿐인 메뉴를 추천합니다. 이미 파는 메뉴와 이름이 겹치면 뺍니다.
   사장님들이 등록한 메뉴가 쌓이면 여러 가게에서 공통으로 나타나는 재료 조합(app/menu_community.py)도
-  후보로 쓰고, 파는 가게가 많을수록 점수를 더 줘서 기본 레시피보다 앞에 나오게 합니다.
+  후보로 쓰고, 다른 가게들에서 많이 팔리는 메뉴(판매량·파는 가게 수)일수록 맨 앞에 보여 줍니다.
 """
 from __future__ import annotations
 
@@ -247,7 +247,7 @@ def _recipes(db=None, uid: int | None = None) -> list[dict]:
     out: list[dict] = []
     seen: set[str] = set()
 
-    def put(name, category, aliases, lines, pitch, src, stores=0):
+    def put(name, category, aliases, lines, pitch, src, stores=0, pop=0.0):
         k = key(name)
         if not k or k in seen or len(lines) < 2:
             return
@@ -256,14 +256,14 @@ def _recipes(db=None, uid: int | None = None) -> list[dict]:
             if key(a):
                 seen.add(key(a))
         out.append({"name": name, "category": category, "aliases": tuple(aliases), "lines": lines, "pitch": pitch,
-                    "src": src, "stores": stores})
+                    "src": src, "stores": stores, "pop": pop})
 
     if db is not None:
         try:
             from . import menu_community
             for r in menu_community.recipes(db, exclude_user_id=uid):
                 put(r["name"], r["category"], r["aliases"], r["lines"],
-                    "", "stores", r["stores"])
+                    "", "stores", r["stores"], r["popularity"])
         except Exception:  # noqa: BLE001 - 모으기에 실패해도 추천은 기본 레시피로 계속
             pass
     for name, cat, aliases, lines, pitch in IDEAS:
@@ -327,7 +327,7 @@ def _round_price(x: float) -> int:
     return int(math.ceil(x / 500.0 - 1e-9) * 500)
 
 
-def suggest(db, user: dict, limit: int = 12) -> dict:
+def suggest(db, user: dict, limit: int = 40) -> dict:
     uid = user["id"]
     mp = build_map(db, user)
     ings, _preps, _pi, menus, _mi = _load(db, uid)
@@ -373,7 +373,6 @@ def suggest(db, user: dict, limit: int = 12) -> dict:
     ideas = []
     recipes = _recipes(db, uid)
     n_recipes = len(recipes)
-    n_stores_recipes = sum(1 for r in recipes if r["src"] == "stores")
     for rec in recipes:
         if already_sold(rec):
             continue
@@ -442,9 +441,6 @@ def suggest(db, user: dict, limit: int = 12) -> dict:
         real_adds = [a for a in add_list if a["id"]]
         score = (100 * have / mains - 18 * len(missing) + 7 * min(len(real_adds), 3) + 4 * min(len(core_used), 3)
                  - (8 if not add_list and not missing else 0) + (16 if from_side else 0) - (12 if side_cat else 0))
-        if rec["stores"]:
-            from .menu_community import store_bonus
-            score += store_bonus(rec["stores"])  # 실제로 파는 가게가 많을수록 앞으로
         sources = ([base] if base else []) + real_adds
         cost = sum(ln["cost"] or 0 for ln in lines)
         unknown = [ln["name"] for ln in lines if ln["cost"] is None and not ln["basic"]]
@@ -464,36 +460,25 @@ def suggest(db, user: dict, limit: int = 12) -> dict:
             "sources": sources, "base": base, "adds": add_list,
             "core_used": core_used, "score": round(score, 1), "from_side": from_side,
             "cost": round(cost), "cost_approx": any(ln["approx"] for ln in lines), "cost_unknown": unknown,
-            "price": price, "ratio": round(cost / b * 100, 1) if b > 0 else None,
+            "price": price, "ratio": round(cost / b * 100, 1) if b > 0 else None, "_pop": rec["pop"],
         })
-    ideas.sort(key=lambda x: (len(x["missing"]), -x["score"], x["name"]))
-
-    # 여러 가게가 실제로 파는 메뉴는 자리를 따로 맡아 둔다. 처음(모인 메뉴가 적을 때)은 2자리,
-    # 모인 메뉴가 5개 늘 때마다 1자리씩 늘어 최대 6자리. 나머지는 기본 레시피와 같은 순서로 채운다.
-    reserve = min(6, 2 + n_stores_recipes // 5) if n_stores_recipes else 0
-
-    def pick(group: list[dict], n: int, keep: int = 0) -> list[dict]:
-        # 한 분류(찌개·볶음…)로 몰리지 않게 같은 분류는 3개까지
-        out, per_cat = [], defaultdict(int)
-        chosen: set[int] = set()
-        if keep:
-            for x in [x for x in group if x["src"] == "stores"][:keep]:
-                chosen.add(id(x))
-                per_cat[x["category"]] += 1
-        for x in group:
-            if len(out) + len(chosen) >= n:
-                break
-            if id(x) in chosen or per_cat[x["category"]] >= 3:
+    # 다른 가게들에서 많이 팔리는 메뉴 먼저(판매량·파는 가게 수), 같으면 새로 살 재료가 적은 것, 잘 맞는 것 순.
+    ideas.sort(key=lambda x: (-x["_pop"], len(x["missing"]), -x["score"], x["name"]))
+    items, per_cat = [], defaultdict(int)
+    for x in ideas:
+        if not x["_pop"]:  # 기본 레시피끼리는 한 분류(찌개·볶음…)로 몰리지 않게 분류당 3개까지
+            if per_cat[x["category"]] >= 3:
                 continue
             per_cat[x["category"]] += 1
-            out.append(x)
-        picked = {id(x) for x in out} | chosen
-        return [x for x in group if id(x) in picked]
-
-    ready = pick([x for x in ideas if not x["missing"]], 8, reserve)
-    almost = pick([x for x in ideas if x["missing"]], max(0, limit - len(ready)) or 4, min(2, reserve))
+        items.append(x)
+        if len(items) >= limit:
+            break
+    for x in items:
+        x.pop("_pop", None)
+    ready = [x for x in items if not x["missing"]]
+    almost = [x for x in items if x["missing"]]
     return {
-        "items": ready + almost,
+        "items": items,
         "summary": {
             "ingredient_count": len(raw), "menu_count": len(menus), "target": target,
             "ready": len(ready), "almost": len(almost), "candidates": len(ideas), "checked": n_recipes,

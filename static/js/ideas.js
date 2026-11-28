@@ -129,22 +129,30 @@ export async function render(box) {
         ready.length ? ['새로 살 재료 없이 만들 수 있는 메뉴 ', h('b', { class: 'n' }, String(ready.length)), '개'] : null,
         ready.length && almost.length ? ', ' : null,
         almost.length ? ['1~2개만 더 사면 되는 메뉴 ', h('b', { class: 'n' }, String(almost.length)), '개'] : null,
-        '를 찾았어요.'),
+        '를 찾았어요. 많이 팔리는 메뉴부터 보여 드려요.'),
       h('p', { class: 'xs muted' }, `식자재 ${sum.ingredient_count}개와 메뉴 ${sum.menu_count}개의 레시피를 추천 레시피 ${sum.checked}개와 맞춰 봤어요. 재료비·판매가는 보통 1인분 어림값이에요.`),
       h('p', { class: 'xs muted id-legend' }, h('i', { class: 'id-core-dot' }), ' 표시는 ', h('a', { href: '#/menus/map' }, '핵심 식자재'), '예요. 핵심 식자재를 더 쓰는 메뉴는 한 번에 많이 사서 단가를 낮추기 좋아요.')));
 
+  // 많이 팔리는 순으로 온 추천을 처음엔 5개만, '더보기'를 누를 때마다 5개씩 더 보여 준다.
+  const STEP = 5;
   let filter = 'all';
+  let shown = STEP;
   const list = h('div', { class: 'id-grid' });
   const chips = h('div', { class: 'chips', role: 'group', 'aria-label': '보기' });
+  const more = h('div', { class: 'id-more' });
   const paint = () => {
-    const show = filter === 'ready' ? ready : filter === 'almost' ? almost : items;
-    list.replaceChildren(...show.map((x) => card(x, sum.target)));
-    chips.replaceChildren(...[['all', `전체 ${items.length}`], ['ready', `바로 만들 수 있어요 ${ready.length}`], ['almost', `조금만 더 사면 ${almost.length}`]]
+    const all = filter === 'ready' ? ready : filter === 'almost' ? almost : items;
+    list.replaceChildren(...all.slice(0, shown).map((x) => card(x, sum.target)));
+    const left = all.length - shown;
+    more.replaceChildren(...(left > 0
+      ? [h('button', { class: 'btn ghost', type: 'button', onclick: () => { shown += STEP; paint(); } }, `더보기 (${Math.min(STEP, left)}개)`)]
+      : []));
+    chips.replaceChildren(...[['all', '전체'], ['ready', '바로 만들 수 있어요'], ['almost', '조금만 더 사면']]
       .filter(([k]) => k === 'all' || (k === 'ready' ? ready.length : almost.length))
-      .map(([k, label]) => h('button', { class: 'chip', type: 'button', 'aria-pressed': String(filter === k), onclick: () => { filter = k; paint(); } }, label)));
+      .map(([k, label]) => h('button', { class: 'chip', type: 'button', 'aria-pressed': String(filter === k), onclick: () => { filter = k; shown = STEP; paint(); } }, label)));
   };
   paint();
-  box.append(lead, chips, list,
+  box.append(lead, chips, list, more,
     h('p', { class: 'xs muted id-foot' }, '추천은 원가다이어리 안에서만 계산해요(밖으로 보내지 않아요). ', h('a', { href: '#/menus/map' }, '재료 연결표'), `에서 어떤 재료가 많이 쓰이는지도 볼 수 있어요.`));
 }
 

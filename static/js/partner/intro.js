@@ -134,7 +134,7 @@ export function renderIntro(root, onAuth) {
       h('div', { class: 'btn-row' },
         h('button', { class: 'btn ghost sm', type: 'button', onclick: ownerLogin }, '식당 사장님'),
         h('button', { class: 'btn ghost sm', type: 'button', onclick: login }, '로그인'),
-        h('button', { class: 'btn sm dm-top-cta', type: 'button', onclick: start }, '무료 가입'))),
+        h('button', { class: 'btn sm dm-top-cta', type: 'button', onclick: start }, '가입하기'))),
     h('main', { id: 'main' },
       h('section', { class: 'hero', 'aria-labelledby': 'hero-t' },
         h('div', { class: 'hero-in' },

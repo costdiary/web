@@ -131,8 +131,11 @@
 .lp-nav { display: none; gap: 4px; margin-left: 24px; }
 .lp-nav a { padding: 8px 12px; border-radius: 10px; font-size: 0.9375rem; font-weight: 600; color: var(--ink-2); text-decoration: none; transition: color 140ms, background-color 140ms; }
 .lp-nav a:hover { color: var(--ink); background: var(--tint); }
-.lp-top-act { display: flex; gap: 8px; margin-left: auto; }
-@media (min-width: 960px) { .lp-nav { display: flex; } }
+.lp-top-act { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+/* 좁은 화면엔 위 메뉴가 숨으니 '안내 글'만 따로 보여 준다 */
+.lp-top-guide { display: inline-flex; align-items: center; min-height: 44px; padding: 0 6px; font-size: 0.9375rem; font-weight: 600; color: var(--ink-2); text-decoration: none; white-space: nowrap; }
+.lp-top-guide:hover { color: var(--ink); }
+@media (min-width: 960px) { .lp-nav { display: flex; } .lp-top-guide { display: none; } }
 @media (max-width: 420px) { .lp-brand { font-size: 1rem; } .lp-top-act .lp-btn.is-sm { padding: 0 12px; min-height: 44px; } }
 
 /* ─── 히어로 ─── */

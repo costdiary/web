@@ -139,6 +139,46 @@ function dayBars(title, series, key, unit) {
     h('div', { class: 'ad-axis' }, h('span', null, md(series[0].day)), h('span', null, '오늘')));
 }
 
+/* 날짜별 순 방문자 표. 막대는 손을 올려야 숫자가 보이니, 하루하루 숫자를 그대로 읽을 수 있게 표로도 둔다.
+   최근 날짜가 위. 세기 시작한 날(tracking_since) 전 날짜는 빈 0이라 뺀다. 처음엔 14일만, 버튼으로 전부. */
+const WEEKDAY = ['일', '월', '화', '수', '목', '금', '토'];
+function dayTable(series, since) {
+  const rows = series.filter((d) => !since || d.day >= since).slice().reverse();
+  const wrap = h('div', { class: 'ad-tbl-wrap' });
+  const SHORT = 14;
+  let all = false;
+  const more = rows.length > SHORT ? h('button', { class: 'btn sm ghost', type: 'button', style: 'margin-top:10px' }) : null;
+  function draw() {
+    const shown = all ? rows : rows.slice(0, SHORT);
+    wrap.replaceChildren(h('table', { class: 'tbl ad-day-tbl' },
+      h('thead', null, h('tr', null,
+        h('th', { scope: 'col' }, '날짜'),
+        h('th', { scope: 'col', class: 'num' }, '순 방문자'),
+        h('th', { scope: 'col', class: 'num' }, '로그인'),
+        h('th', { scope: 'col', class: 'num' }, '화면 열림'),
+        h('th', { scope: 'col', class: 'num' }, '가입'))),
+      h('tbody', null, shown.map((d) => {
+        const wd = WEEKDAY[new Date(`${d.day}T12:00:00Z`).getUTCDay()];
+        return h('tr', null,
+          h('td', null, `${md(d.day)} (${wd})`),
+          h('td', { class: 'num' }, h('b', null, nf.format(d.visitors))),
+          h('td', { class: 'num' }, nf.format(d.member_visitors)),
+          h('td', { class: 'num' }, nf.format(d.views)),
+          h('td', { class: 'num' }, nf.format(d.signups)));
+      }))));
+    if (more) more.textContent = all ? '최근 14일만 보기' : `${rows.length}일 전부 보기`;
+  }
+  if (more) more.addEventListener('click', () => { all = !all; draw(); });
+  draw();
+  return h('section', { class: 'sheet' },
+    h('div', { class: 'sheet-h' }, h('h2', null, '하루하루 순 방문자'), h('span', { class: 'sub' }, '최근 날짜가 위')),
+    rows.length ? wrap : h('p', { class: 'muted' }, '아직 기록이 없어요.'),
+    rows.length ? more : null,
+    h('p', { class: 'hint', style: 'margin-top:10px' },
+      '순 방문자: 그날 한 번이라도 들어온 사람 수(같은 사람이 여러 번 열어도 1명). 화면 열림: 들어온 횟수 전부. ',
+      '여러 날에 걸쳐 같은 사람인지는 개인정보를 남기지 않으려고 따로 기억하지 않아요.'));
+}
+
 export async function renderStats(box) {
   box.append(adminNav('#/admin/stats'), h('div', { class: 'page-h' }, h('h1', null, '운영 현황')));
   let period = 30;
@@ -157,15 +197,15 @@ export async function renderStats(box) {
     const methods = Object.entries(sg.by_method).sort((a, b) => b[1] - a[1])
       .map(([k, n]) => `${METHOD_LABEL[k] || k} ${n}`).join(' · ');
     const conv = v.period ? `방문자 100명 중 ${(sg.period / v.period * 100).toFixed(1)}명 가입` : '';
-    body.replaceChildren(
+    body.replaceChildren(...[
       s.feedback_new ? h('a', { class: 'sheet ad-fb-alert', href: '#/admin/feedback' },
         icon('chat', 20), h('span', null, h('b', null, `새 개선사항 요청 ${nf.format(s.feedback_new)}건`), '이 들어와 있어요.'), icon('chevron', 18)) : null,
       h('section', { class: 'sheet' },
         h('div', { class: 'ad-tiles' },
           tile('전체 가입자', sg.total, '명', `오늘 +${sg.today} · 7일 +${sg.week}`),
           tile(`최근 ${s.days}일 가입`, sg.period, '명', methods || '아직 없음'),
-          tile('오늘 방문자', v.today, '명', `화면 열림 ${nf.format(v.today_views)}회`),
-          tile(`최근 ${s.days}일 방문자`, v.period, '명', [`7일 ${nf.format(v.week)}명`, conv].filter(Boolean).join(' · ')),
+          tile('오늘 순 방문자', v.today, '명', `화면 열림 ${nf.format(v.today_views)}회`),
+          tile(`최근 ${s.days}일 방문자`, v.period, '명', [`하루 순 방문자를 더한 값`, `7일 ${nf.format(v.week)}명`, conv].filter(Boolean).join(' · ')),
           s.mail ? tile('최근 24시간 보낸 메일', s.mail.day, '통', `한도 ${nf.format(s.mail.day_limit)}통 · 가입 인증은 ${nf.format(s.mail.signup_cap)}통까지`) : null),
         h('p', { class: 'hint', style: 'margin-top:12px' },
           v.tracking_since
@@ -173,7 +213,8 @@ export async function renderStats(box) {
             : '방문자 세기는 이 버전을 올린 뒤부터 시작돼요. 아직 기록이 없습니다. ',
           '같은 날 같은 사람은 한 명으로 세고, 검색엔진·AI 로봇은 빼요. 쿠키나 외부 분석 도구는 쓰지 않아요.')),
       funnelBlock(s),
-      dayBars('날짜별 방문자', s.series, 'visitors', '명'),
+      dayBars('날짜별 순 방문자', s.series, 'visitors', '명'),
+      dayTable(s.series, v.tracking_since),
       dayBars('날짜별 가입', s.series, 'signups', '명'),
       h('section', { class: 'sheet' },
         h('div', { class: 'sheet-h' }, h('h2', null, '어디서 왔나요'), h('span', { class: 'sub' }, `최근 ${s.days}일 방문자 기준`)),
@@ -183,7 +224,8 @@ export async function renderStats(box) {
             h('div', { class: 'row-end' }, `${nf.format(r.visitors)}명`)))))
           : h('p', { class: 'muted' }, '아직 기록이 없어요.'),
         h('p', { class: 'hint', style: 'margin-top:10px' }, '홍보 글에 링크를 걸 때 주소 끝에 ?utm_source=instagram 처럼 붙이면 여기서 따로 셀 수 있어요.')),
-    );
+
+    ].filter(Boolean));
   }
   load();
 }

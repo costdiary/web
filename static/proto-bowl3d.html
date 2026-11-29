@@ -2,10 +2,11 @@
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>그릇 3D 시안</title>
 <style>
-  html, body { margin: 0; height: 100%; background: radial-gradient(ellipse at 50% 30%, #3a2416, #120a06 70%); color: #f3e6d4; font-family: system-ui, sans-serif; }
-  #stage { width: 100%; height: 78vh; }
-  .bar { display: flex; gap: 8px; justify-content: center; padding: 10px; flex-wrap: wrap; }
-  button { background: #2a1a10; color: #f3e6d4; border: 1px solid #f3a952; border-radius: 999px; padding: 8px 14px; font-size: 15px; }
+  html, body { margin: 0; height: 100%; background: #1f140a; color: #f5f0e8; font-family: system-ui, sans-serif; }
+  #stage { width: 100%; height: 100%; }
+  .bar { position: fixed; left: 0; right: 0; bottom: 12px; display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+  .bar.hide { display: none; }
+  button { background: rgba(31,20,10,.7); color: #f5f0e8; border: 1px solid #f2a93b; border-radius: 999px; padding: 8px 14px; font-size: 15px; }
 </style></head>
 <body>
 <div id="stage"></div>
@@ -15,9 +16,13 @@
 </div>
 <script type="module">
   import { createBowl3D } from './js/bowl3d.js';
-  const b = createBowl3D(document.getElementById('stage'), { capture: true, noSoup: location.search.includes('nosoup'), still: location.search.includes('still') });
+  const q = new URLSearchParams(location.search);
+  if (q.has('clean')) document.querySelector('.bar').classList.add('hide');
+  const b = createBowl3D(document.getElementById('stage'), { capture: true, manual: q.has('manual'), noDof: q.has('nodof'), pixelRatio: q.get('pr') ? +q.get('pr') : undefined });
   window.bowl = b;
   let f = 0.15; b.setFill(f);
-  for (const btn of document.querySelectorAll('button')) btn.onclick = () => { const k = btn.dataset.k; b.drop(k, k === 'scallion' ? 8 : k === 'tofu' ? 2 : 3); f = Math.min(1, f + 0.06); b.setFill(f); };
+  const N = { kimchi: 3, pork: 2, tofu: 2, onion: 2, scallion: 7 };
+  for (const btn of document.querySelectorAll('button')) btn.onclick = () => { const k = btn.dataset.k; b.drop(k, N[k]); f = Math.min(1, f + 0.07); b.setFill(f); };
+  window.ready = true;
 </script>
 </body></html>

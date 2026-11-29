@@ -2130,6 +2130,10 @@ a.dm-stat:active { transform: scale(0.98); }
 .ad-f-bar { display: block; height: 100%; background: var(--bar); border-radius: 0 4px 4px 0; }
 .ad-tbl-wrap { overflow-x: auto; margin-top: 8px; border: 1px solid var(--rule); border-radius: var(--r-sm); }
 .ad-tbl-wrap td { max-width: 280px; overflow: hidden; text-overflow: ellipsis; }
+.ad-day-tbl { width: 100%; }
+.ad-day-tbl .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ad-day-tbl th, .ad-day-tbl td { white-space: nowrap; }
+@media (max-width: 480px) { .ad-day-tbl th, .ad-day-tbl td { padding: 4px 6px; } }
 /* 개선사항 요청(#/admin/feedback, feedback.js) */
 .ad-fb-alert { display: flex; align-items: center; gap: 10px; padding: 14px 16px; color: var(--ink); text-decoration: none; border-color: var(--blue); background: var(--blue-soft); }
 .ad-fb-alert span { flex: 1; }

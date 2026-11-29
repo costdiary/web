@@ -162,7 +162,7 @@ export function openSignup({ onDone, verified = null, prefill = {} } = {}) {
   const code = app.pub?.signup_code_required
     ? h('input', { class: 'input', type: 'text', name: 'code', autocomplete: 'off', required: true })
     : null;
-  const submit = h('button', { class: 'btn block', type: 'submit' }, '가입하고 무료로 시작');
+  const submit = h('button', { class: 'btn block', type: 'submit' }, '가입하고 시작하기');
   const form = h('form', { novalidate: true },
     err,
     hp,
@@ -175,7 +175,7 @@ export function openSignup({ onDone, verified = null, prefill = {} } = {}) {
     field('가게 이름 (선택)', store),
     code ? field('가입 코드', code, '안내받은 초대 코드를 입력해 주세요.') : null,
     submit,
-    h('p', { class: 'hint', style: 'margin-top:12px' }, '카드 등록은 필요 없습니다. 가입하면 ', h('button', { class: 'link-btn small', type: 'button', onclick: openDataNotice }, '개인정보처리방침'), '과 ', h('button', { class: 'link-btn small', type: 'button', onclick: openTerms }, '이용약관'), '에 동의한 것으로 봅니다.'),
+    h('p', { class: 'hint', style: 'margin-top:12px' }, '가입하면 ', h('button', { class: 'link-btn small', type: 'button', onclick: openDataNotice }, '개인정보처리방침'), '과 ', h('button', { class: 'link-btn small', type: 'button', onclick: openTerms }, '이용약관'), '에 동의한 것으로 봅니다.'),
     h('p', { style: 'margin-top:12px;font-size:.9375rem' }, '이미 계정이 있으세요? ',
       h('button', { class: 'link-btn', type: 'button', onclick: () => { dlg.close(); openLogin({ onDone }); } }, '로그인')));
   form.addEventListener('submit', async (e) => {
@@ -196,7 +196,7 @@ export function openSignup({ onDone, verified = null, prefill = {} } = {}) {
       if (onDone) await onDone();
     });
   });
-  const dlg = openDialog({ title: '무료로 시작', content: h('div', null, socialButtons(), form) });
+  const dlg = openDialog({ title: '회원가입', content: h('div', null, socialButtons(), form) });
   (verified ? pw : email).focus();
   return dlg;
 }
@@ -214,7 +214,7 @@ export function openLogin({ onDone } = {}) {
     h('p', { style: 'margin-top:10px;font-size:.9375rem' },
       h('button', { class: 'link-btn small', type: 'button', onclick: () => { dlg.close(); openForgotPassword(); } }, '비밀번호를 잊으셨나요?')),
     h('p', { style: 'margin-top:10px;font-size:.9375rem' }, '처음이세요? ',
-      h('button', { class: 'link-btn', type: 'button', onclick: () => { dlg.close(); openSignup({ onDone }); } }, '무료로 시작')));
+      h('button', { class: 'link-btn', type: 'button', onclick: () => { dlg.close(); openSignup({ onDone }); } }, '회원가입')));
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     err.clear();

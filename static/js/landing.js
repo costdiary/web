@@ -503,8 +503,10 @@ export function renderLanding(root, onAuth) {
         h('a', { href: '#lp-features', onclick: jump('lp-features') }, '계산해 보기'),
         h('a', { href: '#lp-start', onclick: jump('lp-start') }, '시작 방법'),
         h('a', { href: '#lp-price', onclick: jump('lp-price') }, '가격'),
-        h('a', { href: '#lp-faq', onclick: jump('lp-faq') }, '자주 묻는 질문')),
+        h('a', { href: '#lp-faq', onclick: jump('lp-faq') }, '자주 묻는 질문'),
+        h('a', { href: '/guide' }, '안내 글')),
       h('div', { class: 'lp-top-act' },
+        h('a', { class: 'lp-top-guide', href: '/guide' }, '안내 글'),
         h('button', { class: 'lp-btn is-ghost is-sm', type: 'button', onclick: login }, '로그인'),
         h('button', { class: 'lp-btn is-primary is-sm', type: 'button', onclick: start }, '회원가입'))));
 
@@ -519,7 +521,7 @@ export function renderLanding(root, onAuth) {
             h('h1', { id: 'lp-hero-t', class: 'rv' }, '흩어진 원가를', h('br'), h('span', { class: 'lp-hl' }, '한곳에서'), ' 정리하세요'),
             h('p', { class: 'lp-lead rv' }, '엑셀로 계산하던 원가, 이제 영수증·거래명세서만 입력하면 메뉴별로 바로 계산해 드려요.'),
             h('div', { class: 'lp-cta-row rv' },
-              cta('무료로 시작하기'),
+              cta('시작하기'),
               h('a', { class: 'lp-btn is-ghost is-lg lp-hide-m', href: '#lp-features', onclick: jump('lp-features') }, '직접 계산해 보기')),
             h('ul', { class: 'lp-proof rv' },
               h('li', null, icon('check', 16), '모든 기능 무료'),
@@ -581,7 +583,7 @@ export function renderLanding(root, onAuth) {
               h('p', null, DONATE_ENABLED
                 ? '원가다이어리의 모든 기능은 무료입니다. 광고와 후원으로만 운영되기 때문에 사장님은 아무 비용 없이 사용하실 수 있습니다.'
                 : '원가다이어리의 모든 기능은 무료입니다. 사장님은 아무 비용 없이 사용하실 수 있습니다.'),
-              cta('무료로 시작하기', 'is-accent is-lg')),
+              cta('시작하기', 'is-accent is-lg')),
             h('ul', { class: 'lp-price-r' },
               h('li', null, icon('check', 18), '식자재·메뉴 등록 개수 제한 없음'),
               h('li', null, icon('check', 18), '가격 이력과 원가 알림'),
@@ -603,7 +605,7 @@ export function renderLanding(root, onAuth) {
           h('div', { class: 'lp-final-in rv' },
             h('h2', { id: 'lp-final-t' }, '오늘 받은 명세서 한 장으로', h('br'), '시작해 보세요'),
             h('p', null, socialLine(pub)),
-            h('div', { class: 'lp-cta-row is-center' }, cta('무료로 시작하기', 'is-accent is-lg'))),
+            h('div', { class: 'lp-cta-row is-center' }, cta('시작하기', 'is-accent is-lg'))),
           h('details', { class: 'lp-lead-box rv' },
             h('summary', null, h('span', null, h('b', null, '개선사항 요청'), ' 있었으면 하는 기능, 불편한 점을 알려 주세요'), h('span', { class: 'lp-faq-ic', 'aria-hidden': 'true' })),
             feedbackForm({ btnClass: 'lp-btn is-primary', formClass: 'lp-form', page: 'landing' }))))),
@@ -625,7 +627,7 @@ export function renderLanding(root, onAuth) {
 
     /* 모바일: 스크롤하면 아래에 붙는 가입 버튼 */
     h('div', { class: 'lp-dock', 'aria-hidden': 'true' },
-      h('button', { class: 'lp-btn is-primary is-lg', type: 'button', tabindex: '-1', onclick: start }, '무료로 시작하기')));
+      h('button', { class: 'lp-btn is-primary is-lg', type: 'button', tabindex: '-1', onclick: start }, '시작하기')));
 
   root.replaceChildren(page);
 

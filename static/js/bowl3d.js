@@ -37,6 +37,51 @@ function blotch(g, x, y, rx, ry, color, alpha, r) {
 }
 
 const TEX = {};
+/* 값 노이즈(부드러운 얼룩) */
+function noise2(seed) {
+  const r = rng(seed); const G = 64; const v = new Float32Array(G * G).map(() => r());
+  const at = (i, j) => v[((i % G) + G) % G + (((j % G) + G) % G) * G];
+  const sm = (t) => t * t * (3 - 2 * t);
+  return (x, y) => { const i = Math.floor(x); const j = Math.floor(y); const fx = sm(x - i); const fy = sm(y - j);
+    return (at(i, j) * (1 - fx) + at(i + 1, j) * fx) * (1 - fy) + (at(i, j + 1) * (1 - fx) + at(i + 1, j + 1) * fx) * fy; };
+}
+function fbmCanvas(w, h, seed, paint) {
+  const n = noise2(seed); const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
+  const img = g.createImageData(w, h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let a = 0; let f = 1; let amp = 0.5;
+    for (let o = 0; o < 5; o++) { a += n((x / w) * 8 * f, (y / h) * 8 * f) * amp; f *= 2; amp *= 0.5; }
+    const [R, G2, B] = paint(a, x, y); const k = (y * w + x) * 4; img.data[k] = R; img.data[k + 1] = G2; img.data[k + 2] = B; img.data[k + 3] = 255;
+  }
+  g.putImageData(img, 0, 0); return c;
+}
+function texFrom(c, srgb = true) { const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; }
+function clayTex() {
+  if (TEX.clay) return TEX.clay; const r = rng(31);
+  // 뚝배기 바깥: 거친 흙, 검붉은 갈색에 모래 알갱이와 불에 그을린 얼룩
+  const col = fbmCanvas(512, 256, 7, (a) => { const k = 0.55 + a * 0.6; return [92 * k, 58 * k, 42 * k]; });
+  const g = col.getContext('2d');
+  for (let i = 0; i < 5000; i++) { const v = r(); g.fillStyle = v < 0.5 ? `rgba(30,18,12,${0.2 + r() * 0.4})` : `rgba(190,150,120,${0.1 + r() * 0.25})`; g.fillRect(r() * 512, r() * 256, 1 + r() * 1.5, 1 + r() * 1.5); }
+  const bump = fbmCanvas(512, 256, 9, (a) => { const v = 90 + a * 120; return [v, v, v]; });
+  const bg = bump.getContext('2d'); for (let i = 0; i < 6000; i++) { const v = r() < 0.5 ? 40 : 220; bg.fillStyle = `rgb(${v},${v},${v})`; bg.fillRect(r() * 512, r() * 256, 1 + r() * 2, 1 + r() * 2); }
+  TEX.clay = { map: texFrom(col), bump: texFrom(bump, false) }; TEX.clay.map.repeat.set(3, 1); TEX.clay.bump.repeat.set(3, 1);
+  return TEX.clay;
+}
+function glazeTex() {
+  if (TEX.glaze) return TEX.glaze;
+  // 안쪽·입구 유약: 거의 검은 흑갈색에 은은한 얼룩
+  const col = fbmCanvas(256, 256, 13, (a) => { const k = 0.6 + a * 0.7; return [38 * k, 26 * k, 20 * k]; });
+  TEX.glaze = texFrom(col); TEX.glaze.repeat.set(4, 2); return TEX.glaze;
+}
+function woodTex() {
+  if (TEX.wood) return TEX.wood; const n = noise2(21);
+  // 나무 받침·식탁: 결이 흐르는 따뜻한 갈색
+  const col = fbmCanvas(512, 512, 23, (a, x, y) => {
+    const grain = Math.sin((y / 512) * 90 + n(x / 90, y / 30) * 6 + a * 3) * 0.5 + 0.5;
+    const k = 0.62 + grain * 0.22 + a * 0.25; return [120 * k, 78 * k, 46 * k];
+  });
+  TEX.wood = texFrom(col); return TEX.wood;
+}
 function kimchiTex(variant) {
   const key = 'kimchi' + variant; if (TEX[key]) return TEX[key];
   const r = rng(77 + variant * 13);
@@ -205,39 +250,60 @@ export function createBowl3D(el, opts = {}) {
   scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environmentIntensity = 0.4;
 
-  const camera = new THREE.PerspectiveCamera(31, W() / H(), 0.1, 50);
-  camera.position.set(0, 2.75, 2.75); camera.lookAt(0, -0.32, 0.05);
+  const camera = new THREE.PerspectiveCamera(34, W() / H(), 0.1, 50);
+  camera.position.set(0, 2.6, 2.75); camera.lookAt(0, -0.38, 0.05);
 
   const key = new THREE.DirectionalLight('#fff1dc', 1.7); key.position.set(-2.2, 4, 1.6);
   key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.02;
-  Object.assign(key.shadow.camera, { left: -1.8, right: 1.8, top: 1.8, bottom: -1.8, near: 0.5, far: 10 });
+  Object.assign(key.shadow.camera, { left: -2.2, right: 2.2, top: 2.2, bottom: -2.2, near: 0.5, far: 12 }); key.shadow.radius = 4;
   scene.add(key);
-  const rim = new THREE.DirectionalLight('#ffd2b0', 0.8); rim.position.set(2, 2, -2); scene.add(rim);
+  const rim = new THREE.DirectionalLight('#ffc89a', 1.1); rim.position.set(2.2, 1.6, -2.4); scene.add(rim);
+  const warm = new THREE.PointLight('#ff8a3c', 0.5, 1.4, 2); warm.position.set(0, -0.1, 0); scene.add(warm); // 국물에서 올라오는 따뜻한 빛
   scene.add(new THREE.HemisphereLight('#fff4e6', '#3a2010', 0.35));
 
-  /* 뚝배기: 바깥은 거친 흙빛, 입구 테두리는 둥글게, 안쪽은 윤기 있는 검은 유약 */
-  const prof = [];
-  const outerR = R_IN + 0.12;
-  prof.push(new THREE.Vector2(0, BOTTOM - 0.1));
-  prof.push(new THREE.Vector2(outerR * 0.7, BOTTOM - 0.1));
-  prof.push(new THREE.Vector2(outerR * 0.95, BOTTOM + 0.1));
-  prof.push(new THREE.Vector2(outerR * 1.04, -0.25));
-  prof.push(new THREE.Vector2(outerR, -0.02));
-  for (let i = 0; i <= 8; i++) { const a = (i / 8) * Math.PI; prof.push(new THREE.Vector2(R_IN + 0.06 + Math.cos(a) * 0.06, 0.02 + Math.sin(a) * 0.05)); }
-  prof.push(new THREE.Vector2(R_IN - 0.01, -0.05));
-  prof.push(new THREE.Vector2(R_IN * 0.93, BOTTOM + 0.18));
-  prof.push(new THREE.Vector2(R_IN * 0.72, BOTTOM + 0.02));
-  prof.push(new THREE.Vector2(0, BOTTOM));
-  const potGeo = new THREE.LatheGeometry(prof, 96);
-  const pot = new THREE.Mesh(potGeo, new THREE.MeshPhysicalMaterial({ map: potTex(), color: '#6b4430', roughness: 0.55, clearcoat: 0.55, clearcoatRoughness: 0.35 }));
-  pot.castShadow = true; pot.receiveShadow = true; scene.add(pot);
-
-  // 받침 그림자
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(8, 8), new THREE.ShadowMaterial({ opacity: 0.45 }));
-  floor.rotation.x = -Math.PI / 2; floor.position.y = BOTTOM - 0.1; floor.receiveShadow = true; scene.add(floor);
+  /* 뚝배기: 바깥은 유약 없는 거친 흙(울퉁불퉁한 표면), 입구 테두리와 안쪽은 윤기 나는 흑갈색 유약.
+     양옆에 작은 귀(손잡이), 아래에 나무 받침, 그 아래 어두운 나무 식탁. */
+  const outerR = R_IN + 0.13;
+  const outerProf = [
+    [0, BOTTOM - 0.12], [outerR * 0.62, BOTTOM - 0.12], [outerR * 0.8, BOTTOM - 0.09], [outerR * 0.95, BOTTOM + 0.06],
+    [outerR * 1.03, -0.3], [outerR * 1.02, -0.12], [outerR * 0.99, -0.05], [R_IN + 0.11, -0.02],
+  ].map(([x, y]) => new THREE.Vector2(x, y));
+  const clay = clayTex();
+  const outer = new THREE.Mesh(new THREE.LatheGeometry(outerProf, 128),
+    new THREE.MeshStandardMaterial({ map: clay.map, bumpMap: clay.bump, bumpScale: 2.2, roughness: 0.92, color: '#9a7866', side: THREE.DoubleSide }));
+  outer.castShadow = true; outer.receiveShadow = true; scene.add(outer);
+  // 바깥 몸통에 둘러진 홈 두 줄
+  for (const yy of [-0.2, -0.32]) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(outerR * 1.032, 0.008, 8, 128), new THREE.MeshStandardMaterial({ color: '#3a2219', roughness: 0.9 }));
+    ring.rotation.x = Math.PI / 2; ring.position.y = yy; scene.add(ring);
+  }
+  const innerProf = [];
+  for (let i = 0; i <= 10; i++) { const a2 = (i / 10) * Math.PI; innerProf.push(new THREE.Vector2(R_IN + 0.055 + Math.cos(a2) * 0.055, -0.02 + Math.sin(a2) * 0.05)); }
+  innerProf.push(new THREE.Vector2(R_IN - 0.005, -0.06), new THREE.Vector2(R_IN * 0.95, BOTTOM + 0.2), new THREE.Vector2(R_IN * 0.8, BOTTOM + 0.04), new THREE.Vector2(R_IN * 0.5, BOTTOM), new THREE.Vector2(0, BOTTOM));
+  const glaze = new THREE.MeshPhysicalMaterial({ map: glazeTex(), color: '#ffffff', roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.12, envMapIntensity: 0.45 });
+  const inner = new THREE.Mesh(new THREE.LatheGeometry(innerProf.reverse(), 128), glaze);
+  inner.material.side = THREE.DoubleSide; inner.receiveShadow = true; inner.castShadow = true; scene.add(inner);
+  // 귀(손잡이): 몸통 양옆에 붙은 둥근 고리
+  for (const sx of [-1, 1]) {
+    const ear = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.03, 14, 28, Math.PI),
+      new THREE.MeshStandardMaterial({ map: clay.map, bumpMap: clay.bump, bumpScale: 2, roughness: 0.9, color: '#8a6a58' }));
+    ear.position.set(sx * (outerR * 1.0 + 0.0), -0.1, 0); ear.rotation.set(Math.PI / 2, 0, sx > 0 ? -Math.PI / 2 : Math.PI / 2);
+    ear.castShadow = true; scene.add(ear);
+  }
+  // 나무 받침
+  const wood = woodTex();
+  const trivet = new THREE.Mesh(new THREE.CylinderGeometry(outerR * 1.12, outerR * 1.16, 0.07, 96), new THREE.MeshStandardMaterial({ map: wood, roughness: 0.75, color: '#8a6a50' }));
+  trivet.position.y = BOTTOM - 0.155; trivet.receiveShadow = true; trivet.castShadow = true; scene.add(trivet);
+  // 식탁
+  const tableTex = woodTex().clone(); tableTex.repeat.set(2, 2); tableTex.needsUpdate = true;
+  const table = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), new THREE.MeshStandardMaterial({ map: tableTex, color: '#4a3020', roughness: 0.7 }));
+  table.rotation.x = -Math.PI / 2; table.position.y = BOTTOM - 0.19; table.receiveShadow = true; scene.add(table);
+  const pot = outer;
 
   /* 국물: 물결이 살짝 이는 원판. 높이가 차오릅니다. */
-  const soupGeo = new THREE.CircleGeometry(1, 72); soupGeo.rotateX(-Math.PI / 2);
+  const soupGeo = new THREE.CircleGeometry(1, 96, 0, Math.PI * 2); soupGeo.rotateX(-Math.PI / 2);
+  // 끓는 물결을 위해 안쪽에 점을 더 촘촘히
+  const soupFine = new THREE.RingGeometry(0, 1, 96, 24); soupFine.rotateX(-Math.PI / 2);
   const soupTex = canvasTex(512, 512, (g, w, h) => {
     const base = new THREE.Color(opts.soup || '#a5321f');
     const c0 = base.clone().offsetHSL(0.02, 0.2, 0.01).getStyle(); const c1 = base.clone().offsetHSL(0, 0.1, -0.1).getStyle();
@@ -248,18 +314,48 @@ export function createBowl3D(el, opts = {}) {
     speckle(g, w, h, 500, ['rgba(90,12,4,.6)', 'rgba(120,20,6,.5)'], 1.5, 4, r);                               // 떠다니는 고춧가루
   });
   const soupMat = new THREE.MeshPhysicalMaterial({ map: soupTex, emissive: '#7a1a06', emissiveIntensity: 0.35, roughness: 0.25, envMapIntensity: 0.15, clearcoat: 0.5, clearcoatRoughness: 0.1, sheen: 0.2, sheenColor: new THREE.Color('#ff9a6a') });
-  const soup = new THREE.Mesh(soupGeo, soupMat); soup.receiveShadow = true; scene.add(soup); if (opts.noSoup) soup.visible = false;
+  const soup = new THREE.Mesh(soupFine, soupMat); const soupBase = soupFine.attributes.position.array.slice(); soup.receiveShadow = true; scene.add(soup); if (opts.noSoup) soup.visible = false;
   // 기름 방울
   const oil = new THREE.Group(); soup.add(oil);
   const oilMat = new THREE.MeshPhysicalMaterial({ color: '#ff9a3c', roughness: 0.05, clearcoat: 1, transparent: true, opacity: 0.35 });
   { const r = rng(42); for (let i = 0; i < 16; i++) { const d = new THREE.Mesh(new THREE.CircleGeometry(0.008 + r() * 0.02, 20), oilMat); d.rotation.x = -Math.PI / 2; const a = r() * 6.28; const rr = Math.sqrt(r()) * 0.85; d.position.set(Math.cos(a) * rr, 0.002, Math.sin(a) * rr); oil.add(d); } }
 
+  /* 보글보글 기포: 국물 위로 작은 반구가 솟았다가 터집니다 */
+  const bubMat = new THREE.MeshPhysicalMaterial({ color: '#d8572c', roughness: 0.05, clearcoat: 1, transparent: true, opacity: 0.8 });
+  const bubGeo = new THREE.SphereGeometry(1, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2);
+  const bubbles = [];
+  for (let i = 0; i < 18; i++) { const b = new THREE.Mesh(bubGeo, bubMat); b.visible = false; scene.add(b); bubbles.push({ m: b, t: Math.random() * 3, life: 0.6 + Math.random() * 0.8, x: 0, z: 0, r: 0 }); }
+  /* 튀는 국물 방울(재료가 떨어질 때) */
+  const dropGeo = new THREE.SphereGeometry(1, 10, 8);
+  const dropMat = new THREE.MeshPhysicalMaterial({ color: '#c23a1a', roughness: 0.1, clearcoat: 1 });
+  const splashes = [];
+  const ripples = [];
+  const rippleMat = new THREE.MeshBasicMaterial({ color: '#ffd2b0', transparent: true, opacity: 0.5, depthWrite: false });
+  function splash(x, z, y, power) {
+    for (let i = 0; i < 10 * power; i++) {
+      const m = new THREE.Mesh(dropGeo, dropMat); const s2 = 0.008 + Math.random() * 0.014; m.scale.setScalar(s2);
+      const a = Math.random() * Math.PI * 2; const sp = 0.4 + Math.random() * 0.7;
+      m.position.set(x, y, z); scene.add(m);
+      splashes.push({ m, vx: Math.cos(a) * sp * 0.6, vz: Math.sin(a) * sp * 0.6, vy: 1 + Math.random() * 1.4 * power, y0: y });
+    }
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 48), rippleMat.clone()); ring.rotation.x = -Math.PI / 2; ring.position.set(x, y + 0.004, z); ring.scale.setScalar(0.02); scene.add(ring);
+    ripples.push({ m: ring, t: 0 });
+  }
+
   /* 김: 부드러운 흰 연기 판 몇 장이 천천히 오르며 사라집니다 */
-  const steamTex = canvasTex(128, 128, (g, w, h) => { const grd = g.createRadialGradient(w / 2, h / 2, 2, w / 2, h / 2, w / 2); grd.addColorStop(0, 'rgba(255,255,255,.55)'); grd.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = grd; g.fillRect(0, 0, w, h); });
+  const steamTex = (() => {
+    const n = noise2(77); const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); const img = g.createImageData(128, 128);
+    for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) {
+      const dx = (x - 64) / 64; const dy = (y - 64) / 64; const d = Math.sqrt(dx * dx + dy * dy);
+      const nn = n(x / 18, y / 18) * 0.6 + n(x / 7, y / 7) * 0.4; const a = Math.max(0, 1 - d) ** 1.6 * (0.45 + nn * 0.8);
+      const k = (y * 128 + x) * 4; img.data[k] = img.data[k + 1] = img.data[k + 2] = 255; img.data[k + 3] = Math.min(255, a * 200);
+    }
+    g.putImageData(img, 0, 0); const t = new THREE.CanvasTexture(c); return t;
+  })();
   const steam = [];
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < 14; i++) {
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: steamTex, transparent: true, depthWrite: false, opacity: 0 }));
-    sp.userData = { ph: i / 7, x: (Math.random() - 0.5) * 0.8, z: (Math.random() - 0.5) * 0.6 };
+    sp.userData = { ph: i / 14, x: (Math.random() - 0.5) * 0.9, z: (Math.random() - 0.5) * 0.7, rot: Math.random() * 6 }; sp.material.rotation = sp.userData.rot;
     scene.add(sp); steam.push(sp);
   }
 
@@ -337,15 +433,34 @@ export function createBowl3D(el, opts = {}) {
     const steps = Math.max(1, Math.ceil(dtAll / 0.02)); const dt = dtAll / steps;
     fillShown += (fill - fillShown) * Math.min(1, dtAll * 3);
     const sy = soupY(fillShown);
-    soup.position.y = sy; const sr = radiusAt(sy); soup.scale.set(sr, 1, sr);
-    // 물결
+    soup.position.y = sy; const sr = radiusAt(sy); soup.scale.set(sr, 1, sr); warm.position.y = sy + 0.3;
+    // 물결: 끓는 국물처럼 잔잔하게 일렁임
     const t = now / 1000;
+    { const pa = soupFine.attributes.position; const heat = 0.35 + fillShown * 0.65;
+      for (let i = 0; i < pa.count; i++) { const x = soupBase[i * 3]; const z = soupBase[i * 3 + 2]; const rr2 = x * x + z * z;
+        pa.setY(i, (Math.sin(x * 9 + t * 2.1) * Math.cos(z * 8 - t * 1.7) * 0.006 + Math.sin((x + z) * 15 + t * 3.3) * 0.003) * heat * (1 - rr2 * 0.6)); }
+      pa.needsUpdate = true; }
+    // 기포
+    for (const b of bubbles) {
+      b.t += dtAll;
+      if (b.t > b.life) { b.t = -Math.random() * 1.5; const a = Math.random() * 6.28; const rr = Math.sqrt(Math.random()) * sr * 0.85; b.x = Math.cos(a) * rr; b.z = Math.sin(a) * rr; b.r = 0.012 + Math.random() * 0.03; }
+      if (b.t < 0 || fillShown < 0.05) { b.m.visible = false; continue; }
+      const u = b.t / b.life; b.m.visible = true; const sz = b.r * Math.sin(Math.min(1, u * 1.2) * Math.PI / 2) * (u > 0.9 ? 0.2 : 1);
+      b.m.scale.set(sz, sz * 0.8, sz); b.m.position.set(b.x, sy - 0.002, b.z);
+    }
+    // 튄 방울과 파문
+    for (let i = splashes.length - 1; i >= 0; i--) { const d = splashes[i]; d.vy -= 9.8 * dtAll * 0.7; d.m.position.x += d.vx * dtAll; d.m.position.z += d.vz * dtAll; d.m.position.y += d.vy * dtAll;
+      if (d.m.position.y < d.y0 && d.vy < 0) { scene.remove(d.m); splashes.splice(i, 1); } }
+    for (let i = ripples.length - 1; i >= 0; i--) { const rp = ripples[i]; rp.t += dtAll; rp.m.scale.setScalar(0.02 + rp.t * 0.35); rp.m.material.opacity = Math.max(0, 0.5 - rp.t * 0.6); rp.m.position.y = sy + 0.004;
+      if (rp.t > 0.9) { scene.remove(rp.m); ripples.splice(i, 1); } }
+    // 카메라가 아주 천천히 흔들려 입체감이 살아납니다
+    if (!opts.still) { camera.position.x = Math.sin(t * 0.25) * 0.35; camera.position.z = 2.75 + Math.cos(t * 0.25) * 0.08; camera.lookAt(0, -0.38, 0.05); }
     oil.children.forEach((d, i) => { d.position.x += Math.sin(t * 0.6 + i) * 0.0004; d.position.z += Math.cos(t * 0.5 + i * 1.3) * 0.0004; });
     for (const sp of steam) {
       const u = (t * 0.12 + sp.userData.ph) % 1;
-      sp.position.set(sp.userData.x + Math.sin(t * 0.7 + sp.userData.ph * 9) * 0.08, sy + 0.1 + u * 1.1, sp.userData.z);
-      const sc = 0.5 + u * 0.9; sp.scale.set(sc, sc, 1);
-      sp.material.opacity = Math.sin(u * Math.PI) * 0.22 * (0.4 + fillShown);
+      sp.position.set(sp.userData.x * (1 + u * 0.4) + Math.sin(t * 0.7 + sp.userData.ph * 9) * 0.12 * u, sy + 0.05 + u * 1.3, sp.userData.z);
+      const sc = 0.45 + u * 1.1; sp.scale.set(sc, sc * 1.2, 1); sp.material.rotation = sp.userData.rot + t * 0.15;
+      sp.material.opacity = Math.sin(u * Math.PI) ** 1.5 * 0.32 * (0.35 + fillShown);
     }
     for (let st = 0; st < steps; st++) for (const p of pieces) {
       if (p.settled) {
@@ -357,6 +472,7 @@ export function createBowl3D(el, opts = {}) {
       p.m.position.y += p.vy * dt;
       p.m.rotation.x += p.spin.x * dt; p.m.rotation.y += p.spin.y * dt; p.m.rotation.z += p.spin.z * dt;
       if (!p.slid && p.m.position.y < 0.4) { slide(p); p.slid = true; }
+      if (!p.splashed && fillShown > 0.05 && p.m.position.y < sy) { p.splashed = true; splash(p.m.position.x, p.m.position.z, sy, p.size > 0.2 ? 1.2 : 0.6); p.vy *= 0.45; p.spin.multiplyScalar(0.4); }
       const floorY = settleHeight(p);
       if (p.m.position.y <= floorY) {
         p.m.position.y = floorY;

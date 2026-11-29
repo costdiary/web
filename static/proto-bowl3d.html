@@ -15,7 +15,7 @@
 </div>
 <script type="module">
   import { createBowl3D } from './js/bowl3d.js';
-  const b = createBowl3D(document.getElementById('stage'), { capture: true, noSoup: location.search.includes('nosoup') });
+  const b = createBowl3D(document.getElementById('stage'), { capture: true, noSoup: location.search.includes('nosoup'), still: location.search.includes('still') });
   window.bowl = b;
   let f = 0.15; b.setFill(f);
   for (const btn of document.querySelectorAll('button')) btn.onclick = () => { const k = btn.dataset.k; b.drop(k, k === 'scallion' ? 8 : k === 'tofu' ? 2 : 3); f = Math.min(1, f + 0.06); b.setFill(f); };

@@ -106,12 +106,12 @@ function backdropTex() {
   }
   return tex(c, true, false);
 }
-function soupTex(base) {
+function soupTex(base, thick) {
   // 국물: 가운데는 밝은 주홍, 가장자리로 갈수록 짙은 고추기름색. 고춧가루 알갱이와 기름 동그라미.
   const w = 1024; const r = rng(11); const b = new THREE.Color(base);
   const c = paintPixels(w, w, 17, (n, u, v) => {
     const d = Math.hypot(u - 0.5, v - 0.5) * 2; const a = fbm(n, u * 10, v * 10);
-    const edge = smooth(0.55, 1.0, d); const k = 0.95 + a * 0.35 - edge * 0.35;
+    const edge = smooth(0.55, 1.0, d); const k = thick ? 0.62 + a * 0.55 - edge * 0.2 : 0.95 + a * 0.35 - edge * 0.35;
     return [Math.min(255, b.r * 255 * k * 1.05), b.g * 255 * k * (0.9 + a * 0.3), b.b * 255 * k];
   });
   const g = c.getContext('2d');
@@ -320,7 +320,7 @@ function fishcakeGeo(r) {
   for (let i = 0; i < p.count; i++) { let x = p.getX(i); const y = p.getY(i); const z = p.getZ(i);
     if (tri) x *= 1 - (z + 0.5) * 0.8;
     p.setXYZ(i, x * W, y * 0.032 + Math.sin((x + 0.5) * 3.1) * 0.07 + Math.sin(z * 6 + ph) * 0.012, z * L); }
-  g.computeVertexNormals(); const n = noise2((r() * 1e6) | 0); const gold = C('#d9a05c'); const brown = C('#a8692e'); const sauce = C('#c0301a');
+  g.computeVertexNormals(); const n = noise2((r() * 1e6) | 0); const gold = C('#cf8f48'); const brown = C('#9a5c24'); const sauce = C('#c0301a');
   return setColors(g, (c, x, y, z) => { const k = n(x * 30, z * 30); c.copy(gold).lerp(brown, smooth(0.5, 0.8, k) * 0.8).lerp(sauce, smooth(0.3, 0.6, n(x * 9 + 7, z * 9)) * 0.85); });
 }
 // 삶은 달걀: 양념에 물든 통달걀
@@ -442,7 +442,12 @@ export function createBowl3D(el, opts = {}) {
   const soupGeo = new THREE.PlaneGeometry(2, 2, SEG, SEG); soupGeo.rotateX(-Math.PI / 2);
   const soupMat = new THREE.MeshPhysicalMaterial({ map: soupTex('#ffffff'), color: opts.soup || '#bf4a14', alphaMap: circleAlpha(), alphaTest: 0.5, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.04,
     envMapIntensity: 0.45, emissive: '#3a0a02', emissiveIntensity: 0.3 });
-  if (PAN) Object.assign(soupMat, { envMapIntensity: 0.28, clearcoat: 1, clearcoatRoughness: 0.05, roughness: 0.32, emissiveIntensity: 0.15 });
+  if (PAN) {
+    // 걸쭉한 떡볶이 양념: 고르지 않은 표면(울퉁불퉁한 결)에 빛이 부서져 윤기가 살아납니다
+    const bump = paintPixels(512, 512, 91, (n, u, v) => { const b = 120 + (fbm(n, u * 14, v * 14, 4) - 0.5) * 220; return [b, b, b]; });
+    Object.assign(soupMat, { envMapIntensity: 0.35, clearcoat: 1, clearcoatRoughness: 0.06, roughness: 0.38, emissiveIntensity: 0.05, bumpMap: tex(bump, false, false), bumpScale: 3 });
+    soupMat.map = soupTex('#ffffff', true);
+  }
   const soup = new THREE.Mesh(soupGeo, soupMat); soup.receiveShadow = true; scene.add(soup);
   if (opts.noSoup) soup.visible = false;
   const sPos = soupGeo.attributes.position; const sBase = sPos.array.slice();
@@ -550,7 +555,7 @@ export function createBowl3D(el, opts = {}) {
     if (!c) { const a0 = R() * Math.PI * 2; const r0 = 0.12 + Math.sqrt(R()) * 0.55; c = { x: Math.cos(a0) * r0, z: Math.sin(a0) * r0 }; }
     for (let k = 0; k < n; k++) {
       // 많이 넣을 때는 몇 개씩 그릇 여기저기에 나눠 떨어집니다
-      if (k > 0 && k % 4 === 0 && !o.at) { const a0 = R() * Math.PI * 2; const r0 = 0.12 + Math.sqrt(R()) * 0.6 * (PAN ? 1.2 : 1); c = { x: Math.cos(a0) * r0, z: Math.sin(a0) * r0 }; }
+      if (k > 0 && k % (PAN ? 2 : 4) === 0 && !o.at) { const a0 = R() * Math.PI * 2; const r0 = 0.12 + Math.sqrt(R()) * 0.6 * (PAN ? 1.2 : 1); c = { x: Math.cos(a0) * r0, z: Math.sin(a0) * r0 }; }
       queue.push({ kind, o, at: T + (o.delay || 0) + k * (small(kind) ? 0.05 : 0.11), cx: c.x, cz: c.z, spread: small(kind) ? 0.4 : 0.22, hero: k === 0 && !o.quiet });
     }
   }

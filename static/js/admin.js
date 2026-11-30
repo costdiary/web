@@ -1,6 +1,7 @@
-/* 운영자(ADMIN_EMAILS)만 보는 화면 — 사이드바에는 안 올리고 주소(#/admin/ocr)로 직접 들어간다.
+/* 운영자(ADMIN_EMAILS)만 보는 화면 — 운영자에게만 전체 메뉴의 '운영자' 묶음으로 보인다.
    권한 자체는 서버(deps.current_admin)가 막으므로, 여긴 화면만 그린다. */
-import { h, api, icon, toast, errMsg } from './core.js';
+import { h, api, icon, toast, errMsg, segGroup, confirmDialog, openDialog } from './core.js';
+import { CATEGORIES } from './feedback.js';
 import { emptyBlock } from './ui.js';
 
 const KIND_LABEL = { invoice: '거래명세서', recipe: '요리 사진' };
@@ -41,7 +42,7 @@ function row(item) {
 }
 
 export async function renderOcrLogs(box) {
-  box.append(h('div', { class: 'page-h' }, h('h1', null, 'OCR 인식 로그')));
+  box.append(adminNav('#/admin/ocr'), h('div', { class: 'page-h' }, h('h1', null, 'OCR 인식 로그')));
   box.append(h('p', { class: 'hint' },
     '사장님이 올린 거래명세서·요리 사진을 Claude가 어떻게 읽었는지(또는 왜 실패했는지) 확인합니다. ',
     h('b', null, '데모'), ' 상태가 계속 보이면 운영 서버에 ANTHROPIC_API_KEY가 빠져 있다는 뜻입니다.'));
@@ -100,4 +101,379 @@ export async function renderOcrLog(box, id) {
       style: 'white-space:pre-wrap;word-break:break-all;background:#f7f8fa;border-radius:8px;padding:12px;font-size:0.8125rem;overflow:auto',
     }, JSON.stringify(log.result, null, 2)));
   }
+}
+
+/* ---------------------------------------------------------------- 운영 현황: 가입자·방문자 수(#/admin/stats) */
+
+const METHOD_LABEL = { email: '이메일', kakao: '카카오', naver: '네이버', google: '구글' };
+const nf = new Intl.NumberFormat('ko-KR');
+const md = (day) => `${Number(day.slice(5, 7))}.${Number(day.slice(8, 10))}`;
+
+function tile(label, value, unit, sub) {
+  return h('div', { class: 'ad-tile' },
+    h('p', { class: 'kpi-label' }, label),
+    h('p', { class: 'ad-num' }, nf.format(value), h('span', { class: 'u' }, unit)),
+    sub ? h('p', { class: 'ad-sub' }, sub) : null);
+}
+
+/* 한 가지 숫자만 보여 주는 날짜별 막대(한 축, 한 색). 막대에 손을 올리면 그날 숫자가 뜬다. */
+function dayBars(title, series, key, unit) {
+  const max = Math.max(1, ...series.map((d) => d[key]));
+  const tip = h('div', { class: 'ad-tip', hidden: true });
+  const bars = series.map((d, i) => {
+    const pct = (d[key] / max) * 100;
+    const label = `${md(d.day)} · ${nf.format(d[key])}${unit}`;
+    const col = h('div', { class: 'ad-col', tabindex: '0', 'aria-label': label },
+      h('span', { class: 'ad-bar', style: `height:${d[key] ? Math.max(pct, 2) : 0}%` }));
+    const show = () => { tip.textContent = label; tip.hidden = false; tip.style.left = `${Math.min(90, Math.max(10, ((i + 0.5) / series.length) * 100))}%`; };
+    col.addEventListener('mouseenter', show);
+    col.addEventListener('focus', show);
+    col.addEventListener('mouseleave', () => { tip.hidden = true; });
+    col.addEventListener('blur', () => { tip.hidden = true; });
+    return col;
+  });
+  const total = series.reduce((s, d) => s + d[key], 0);
+  return h('section', { class: 'sheet' },
+    h('div', { class: 'sheet-h' }, h('h2', null, title), h('span', { class: 'sub' }, `${series.length}일 합계 ${nf.format(total)}${unit} · 가장 많은 날 ${nf.format(max === 1 && !total ? 0 : max)}${unit}`)),
+    h('div', { class: 'ad-chart' }, tip, h('div', { class: 'ad-cols' }, bars)),
+    h('div', { class: 'ad-axis' }, h('span', null, md(series[0].day)), h('span', null, '오늘')));
+}
+
+/* 날짜별 순 방문자 표. 막대는 손을 올려야 숫자가 보이니, 하루하루 숫자를 그대로 읽을 수 있게 표로도 둔다.
+   최근 날짜가 위. 세기 시작한 날(tracking_since) 전 날짜는 빈 0이라 뺀다. 처음엔 14일만, 버튼으로 전부. */
+const WEEKDAY = ['일', '월', '화', '수', '목', '금', '토'];
+function dayTable(series, since) {
+  const rows = series.filter((d) => !since || d.day >= since).slice().reverse();
+  const wrap = h('div', { class: 'ad-tbl-wrap' });
+  const SHORT = 14;
+  let all = false;
+  const more = rows.length > SHORT ? h('button', { class: 'btn sm ghost', type: 'button', style: 'margin-top:10px' }) : null;
+  function draw() {
+    const shown = all ? rows : rows.slice(0, SHORT);
+    wrap.replaceChildren(h('table', { class: 'tbl ad-day-tbl' },
+      h('thead', null, h('tr', null,
+        h('th', { scope: 'col' }, '날짜'),
+        h('th', { scope: 'col', class: 'num' }, '방문자'),
+        h('th', { scope: 'col', class: 'num' }, '다시 온'),
+        h('th', { scope: 'col', class: 'num' }, '로그인'),
+        h('th', { scope: 'col', class: 'num' }, '열림'),
+        h('th', { scope: 'col', class: 'num' }, '가입'))),
+      h('tbody', null, shown.map((d) => {
+        const wd = WEEKDAY[new Date(`${d.day}T12:00:00Z`).getUTCDay()];
+        return h('tr', null,
+          h('td', null, `${md(d.day)} (${wd})`),
+          h('td', { class: 'num' }, h('b', null, nf.format(d.visitors))),
+          h('td', { class: 'num' }, d.returning == null ? '–' : nf.format(d.returning)),
+          h('td', { class: 'num' }, nf.format(d.member_visitors)),
+          h('td', { class: 'num' }, nf.format(d.views)),
+          h('td', { class: 'num' }, nf.format(d.signups)));
+      }))));
+    if (more) more.textContent = all ? '최근 14일만 보기' : `${rows.length}일 전부 보기`;
+  }
+  if (more) more.addEventListener('click', () => { all = !all; draw(); });
+  draw();
+  return h('section', { class: 'sheet' },
+    h('div', { class: 'sheet-h' }, h('h2', null, '하루하루 순 방문자'), h('span', { class: 'sub' }, '최근 날짜가 위')),
+    rows.length ? wrap : h('p', { class: 'muted' }, '아직 기록이 없어요.'),
+    rows.length ? more : null,
+    h('p', { class: 'hint', style: 'margin-top:10px' },
+      '방문자: 그날 한 번이라도 들어온 사람 수(같은 사람이 여러 번 열어도 1명). ',
+      '다시 온: 그중 최근 30일 안에 전에도 왔던 사람. 열림: 화면을 연 횟수 전부.'));
+}
+
+/* 여러 날에 걸쳐 같은 사람은 한 번만 센 '실제 방문자'. 기록은 31일만 남으니 30일까지만. */
+function peopleTile(days, v) {
+  const p = days <= 7 ? v.people_7 : v.people_30;
+  const label = `최근 ${p ? p.days : Math.min(days, 30)}일 실제 방문자`;
+  if (!p || !v.people_since) return tile(label, 0, '명', '이 버전을 올린 날부터 세요');
+  const since = v.people_since.replace(/-/g, '.');
+  const sub = [
+    `이틀 이상 온 사람 ${nf.format(p.returning)}명`,
+    `하루씩 더하면 ${nf.format(p.days === 7 ? v.week : v.period30)}명`,
+    days > 30 ? '30일까지만 셀 수 있어요' : null,
+    `${since}부터`,
+  ].filter(Boolean).join(' · ');
+  return tile(label, p.people, '명', sub);
+}
+
+export async function renderStats(box) {
+  box.append(adminNav('#/admin/stats'), h('div', { class: 'page-h' }, h('h1', null, '운영 현황')));
+  let period = 30;
+  const body = h('div', { class: 'stack' });
+  const seg = segGroup('기간', [[7, '7일'], [30, '30일'], [90, '90일']], period, (d) => { period = d; load(); });
+  box.append(h('div', { class: 'sheet-tools', style: 'margin:0 0 14px' }, seg), body);
+
+  async function load() {
+    body.replaceChildren(h('div', { class: 'skel' }));
+    let s;
+    try { s = await api(`/api/admin/stats?days=${period}`); } catch (e) {
+      body.replaceChildren(emptyBlock({ title: '불러오지 못했습니다', text: errMsg(e) }));
+      return;
+    }
+    const { signups: sg, visits: v } = s;
+    const methods = Object.entries(sg.by_method).sort((a, b) => b[1] - a[1])
+      .map(([k, n]) => `${METHOD_LABEL[k] || k} ${n}`).join(' · ');
+    body.replaceChildren(...[
+      s.feedback_new ? h('a', { class: 'sheet ad-fb-alert', href: '#/admin/feedback' },
+        icon('chat', 20), h('span', null, h('b', null, `새 개선사항 요청 ${nf.format(s.feedback_new)}건`), '이 들어와 있어요.'), icon('chevron', 18)) : null,
+      h('section', { class: 'sheet' },
+        h('div', { class: 'ad-tiles' },
+          tile('전체 가입자', sg.total, '명', `오늘 +${sg.today} · 7일 +${sg.week}`),
+          tile(`최근 ${s.days}일 가입`, sg.period, '명', methods || '아직 없음'),
+          tile('오늘 순 방문자', v.today, '명', `화면 열림 ${nf.format(v.today_views)}회`),
+          peopleTile(s.days, v),
+          s.mail ? tile('최근 24시간 보낸 메일', s.mail.day, '통', `한도 ${nf.format(s.mail.day_limit)}통 · 가입 인증은 ${nf.format(s.mail.signup_cap)}통까지`) : null),
+        h('p', { class: 'hint', style: 'margin-top:12px' },
+          v.tracking_since
+            ? `방문자는 ${v.tracking_since.replace(/-/g, '.')}부터 세고 있어요. 그 전 날짜는 0으로 보입니다. `
+            : '방문자 세기는 이 버전을 올린 뒤부터 시작돼요. 아직 기록이 없습니다. ',
+          '같은 날 같은 사람은 한 명으로 세고, 검색엔진·AI 로봇은 빼요. ',
+          '여러 날에 걸친 같은 사람은 IP와 브라우저 정보를 되돌릴 수 없게 섞은 값으로 알아보고, 그 값은 31일 뒤 지워요(IP 원문은 남기지 않음). ',
+          '같은 휴대폰도 와이파이↔LTE처럼 IP가 바뀌면 다른 사람으로 잡혀서 대략적인 숫자예요. 쿠키나 외부 분석 도구는 쓰지 않아요.')),
+      funnelBlock(s),
+      dayBars('날짜별 순 방문자', s.series, 'visitors', '명'),
+      dayTable(s.series, v.tracking_since),
+      dayBars('날짜별 가입', s.series, 'signups', '명'),
+      h('section', { class: 'sheet' },
+        h('div', { class: 'sheet-h' }, h('h2', null, '어디서 왔나요'), h('span', { class: 'sub' }, `최근 ${s.days}일 방문자 기준`)),
+        s.sources.length
+          ? h('ul', { class: 'rows' }, s.sources.map((r) => h('li', null, h('div', { class: 'row' },
+            h('div', { class: 'row-main' }, h('span', { class: 'row-title' }, r.source || '직접 방문(주소 입력·즐겨찾기·앱)')),
+            h('div', { class: 'row-end' }, `${nf.format(r.visitors)}명`)))))
+          : h('p', { class: 'muted' }, '아직 기록이 없어요.'),
+        h('p', { class: 'hint', style: 'margin-top:10px' }, '홍보 글에 링크를 걸 때 주소 끝에 ?utm_source=instagram 처럼 붙이면 여기서 따로 셀 수 있어요.')),
+
+    ].filter(Boolean));
+  }
+  load();
+}
+
+
+/* 운영자 화면 위쪽의 묶음 이동 */
+const ADMIN_TABS = [['#/admin/stats', '운영 현황'], ['#/admin/feedback', '개선 요청'], ['#/admin/users', '사장님 계정'], ['#/admin/db', 'DB 보기'], ['#/admin/ocr', 'OCR 로그']];
+function adminNav(cur) {
+  return h('nav', { class: 'seg ad-nav', 'aria-label': '운영자 화면' }, ADMIN_TABS.map(([href, label]) =>
+    h('a', { class: `btn sm${href === cur ? '' : ' ghost'}`, href, 'aria-current': href === cur ? 'page' : null }, label)));
+}
+
+/* 가입 → 실제 사용 퍼널(실제 계정 기준). 막대 길이는 가입자 대비, 오른쪽 %는 바로 위 단계 대비.
+   방문자는 가입자보다 수십 배 많아 같은 막대에 두면 아래 단계가 안 보이므로 위에 한 줄로만 적는다. */
+function funnelBlock(s) {
+  const all = s.funnel || [];
+  const visitors = all.find((x) => x.key === 'visitors')?.count || 0;
+  const steps = all.filter((x) => x.key !== 'visitors');
+  const top = Math.max(1, steps[0]?.count || 0);
+  return h('section', { class: 'sheet' },
+    h('div', { class: 'sheet-h' }, h('h2', null, '가입 후 실제로 쓰는지'), h('span', { class: 'sub' }, `최근 ${s.days}일 가입한 계정 기준`)),
+    h('p', { class: 'ad-sub', style: 'margin-bottom:10px' }, visitors
+      ? `방문자 ${nf.format(visitors)}명 중 ${nf.format(steps[0]?.count || 0)}명 가입 (${((steps[0]?.count || 0) / visitors * 100).toFixed(1)}%)`
+      : '방문자 기록이 쌓이면 가입률도 여기 보여요.'),
+    h('ol', { class: 'ad-funnel' }, steps.map((st, i) => {
+      const prev = i ? steps[i - 1].count : null;
+      const rate = prev ? `${Math.round((st.count / prev) * 100)}%` : '';
+      return h('li', null,
+        h('div', { class: 'ad-f-top' }, h('span', null, st.label), h('b', null, `${nf.format(st.count)}명`), h('span', { class: 'ad-f-rate' }, rate)),
+        h('div', { class: 'ad-f-track' }, h('span', { class: 'ad-f-bar', style: `width:${st.count ? Math.max((st.count / top) * 100, 1.5) : 0}%` })));
+    })),
+    h('p', { class: 'hint', style: 'margin-top:10px' }, '오른쪽 %는 바로 윗단계에서 몇 %가 넘어왔는지예요. 예시 데이터로 시작한 계정도 식자재·메뉴가 있는 것으로 잡혀요.'));
+}
+
+/* ---------------------------------------------------------------- 개선사항 요청(#/admin/feedback) */
+
+const FB_CAT = Object.fromEntries(CATEGORIES);
+const FB_CAT_SHORT = { idea: '기능 제안', inconvenience: '불편한 점', bug: '오류', other: '기타' };
+const FB_STATUS = { new: '새 요청', seen: '확인함', done: '반영함' };
+
+function fbCard(item, onChanged) {
+  const pill = h('span', { class: `ad-pill is-${item.status}` }, FB_STATUS[item.status]);
+  const note = h('textarea', { class: 'textarea', rows: 2, maxLength: 1000, placeholder: '운영자 메모(나만 봐요). 예: 12월 업데이트에 넣기',
+    'aria-label': '운영자 메모' });
+  note.value = item.admin_note || '';
+  async function save(fields, okMsg) {
+    try {
+      const r = await api(`/api/admin/feedback/${item.id}`, { method: 'PATCH', body: fields });
+      Object.assign(item, r);
+      if (okMsg) toast(okMsg);
+      if (fields.status) onChanged(); // 메모만 바꿨으면 목록을 다시 그리지 않는다
+    } catch (e) { toast(errMsg(e), 'err'); }
+  }
+  note.addEventListener('change', () => save({ admin_note: note.value }, '메모를 저장했어요.'));
+  const who = item.user_id
+    ? h('a', { href: `#/admin/users/${item.user_id}` }, item.store_name || item.email || `계정 ${item.user_id}`)
+    : h('span', null, item.email ? `${item.email}(탈퇴)` : '로그인 안 한 방문자');
+  const btn = (status, label) => (item.status === status ? null
+    : h('button', { class: 'btn ghost sm', type: 'button', onclick: () => save({ status }, `${FB_STATUS[status]}(으)로 옮겼어요.`) }, label));
+  return h('li', { class: 'ad-fb' },
+    h('div', { class: 'ad-fb-top' },
+      h('b', null, FB_CAT_SHORT[item.category] || item.category), pill,
+      h('span', { class: 'xs muted', style: 'margin-left:auto' }, fmt(item.created_at))),
+    h('p', { class: 'ad-fb-msg', title: FB_CAT[item.category] || '' }, item.message),
+    h('p', { class: 'row-sub' }, who,
+      item.contact ? ` · 연락처 ${item.contact}` : (item.user_id && item.email ? ` · ${item.email}` : ''),
+      item.page ? ` · ${item.page === 'landing' ? '첫 화면에서' : '앱에서'} 보냄` : ''),
+    note,
+    h('div', { class: 'btn-row' }, btn('seen', '확인함'), btn('done', '반영함'), btn('new', '새 요청으로 되돌리기')));
+}
+
+export async function renderFeedback(box) {
+  box.append(adminNav('#/admin/feedback'), h('div', { class: 'page-h' }, h('h1', null, '개선사항 요청')));
+  box.append(h('p', { class: 'hint' }, '첫 화면과 앱의 "개선사항 요청"으로 들어온 내용이에요. 읽었으면 확인함, 업데이트에 넣었으면 반영함으로 옮겨 두세요.'));
+  let status = 'new';
+  const seg = segGroup('상태', [['new', '새 요청'], ['seen', '확인함'], ['done', '반영함'], ['', '전체']], status, (v) => { status = v; offset = 0; load(true); });
+  const info = h('p', { class: 'hint' });
+  const list = h('ul', { class: 'rows ad-fb-list' });
+  const more = h('button', { class: 'btn ghost sm', type: 'button', hidden: true }, '더 보기');
+  const legacy = h('p', { class: 'hint', hidden: true });
+  box.append(h('div', { class: 'sheet-tools', style: 'margin:0 0 14px' }, seg), h('section', { class: 'sheet' }, info, list, more), legacy);
+  let offset = 0;
+  async function load(reset) {
+    if (reset) list.replaceChildren(h('li', null, h('div', { class: 'skel' })));
+    let r;
+    try { r = await api(`/api/admin/feedback?${new URLSearchParams({ status, offset, limit: 50 })}`); } catch (e) {
+      list.replaceChildren(h('li', null, emptyBlock({ title: '불러오지 못했습니다', text: errMsg(e) }))); return;
+    }
+    if (reset) list.replaceChildren();
+    const c = r.counts;
+    info.textContent = `새 요청 ${c.new}건 · 확인함 ${c.seen}건 · 반영함 ${c.done}건`;
+    if (!r.total) {
+      list.replaceChildren(h('li', null, emptyBlock({ title: status === 'new' ? '새 요청이 없어요' : '아직 없어요',
+        text: status === 'new' ? '들어온 요청을 모두 확인했어요.' : '이 상태의 요청이 없어요.' })));
+    } else {
+      // 상태를 바꾸면 지금 보고 있는 목록(예: 새 요청)에서 빠져야 하므로 처음부터 다시 불러온다
+      list.append(...r.items.map((it) => fbCard(it, () => load(true))));
+    }
+    offset = (reset ? 0 : offset) + r.items.length;
+    more.hidden = offset >= r.total;
+    legacy.hidden = !r.legacy_leads;
+    legacy.replaceChildren('예전 도입 문의 ', h('b', null, `${r.legacy_leads}건`), '은 ', h('a', { href: '#/admin/db/leads' }, 'DB 보기의 leads 표'), '에 그대로 있어요.');
+  }
+  more.addEventListener('click', () => load(false));
+  load(true);
+}
+
+/* ---------------------------------------------------------------- 사장님 계정 */
+
+const PROVIDER = { kakao: '카카오', naver: '네이버', google: '구글' };
+
+export async function renderUsers(box) {
+  box.append(adminNav('#/admin/users'), h('div', { class: 'page-h' }, h('h1', null, '사장님 계정')));
+  const q = h('input', { class: 'input', type: 'search', placeholder: '이메일이나 가게 이름으로 찾기', 'aria-label': '계정 찾기' });
+  const info = h('p', { class: 'hint' });
+  const list = h('div');
+  const more = h('button', { class: 'btn ghost sm', type: 'button', hidden: true }, '더 보기');
+  box.append(h('section', { class: 'sheet' }, q, info, list, more));
+  let offset = 0;
+  let timer;
+  async function load(reset) {
+    if (reset) { offset = 0; list.replaceChildren(h('div', { class: 'skel' })); }
+    let res;
+    try { res = await api(`/api/admin/users?${new URLSearchParams({ q: q.value, offset, limit: 50 })}`); } catch (e) { toast(errMsg(e), 'err'); return; }
+    if (reset) list.replaceChildren();
+    info.textContent = `${nf.format(res.total)}명`;
+    if (!res.total) { list.replaceChildren(emptyBlock({ title: '찾는 계정이 없어요', text: '이메일이나 가게 이름의 일부만 넣어도 찾아요.' })); more.hidden = true; return; }
+    list.append(h('ul', { class: 'rows' }, res.items.map((u) => h('li', null, h('a', { class: 'row', href: `#/admin/users/${u.id}` },
+      h('div', { class: 'row-main' },
+        h('div', { class: 'row-title' }, u.store_name || '(가게 이름 없음)', h('span', { class: 'xs muted' }, ` · ${u.email}`)),
+        h('div', { class: 'row-sub' }, [`가입 ${fmt(u.created_at).slice(0, 10)}`, PROVIDER[u.provider] || '이메일', `식자재 ${u.ingredients}`, `메뉴 ${u.menus}`, `명세서 ${u.invoices}`,
+          u.last_login ? `최근 로그인 ${fmt(u.last_login).slice(0, 10)}` : null].filter(Boolean).join(' · '))),
+      h('div', { class: 'row-end' }, icon('chevron', 18)))))));
+    offset += res.items.length;
+    more.hidden = offset >= res.total;
+  }
+  q.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => load(true), 250); });
+  more.addEventListener('click', () => load(false));
+  load(true);
+}
+
+const COUNT_LABEL = { ingredients: '식자재', menus: '메뉴', invoices: '명세서', preps: '미리 만든 재료', daily_sales: '매출 입력일', staff: '직원', ocr_logs: '사진 인식', donations: '후원' };
+
+export async function renderUser(box, id) {
+  box.append(adminNav('#/admin/users'), h('div', { class: 'page-h' },
+    h('a', { class: 'btn ghost sm', href: '#/admin/users' }, icon('back', 18), '목록'), h('h1', null, '계정 상세')));
+  const body = h('div', { class: 'stack' });
+  box.append(body);
+  let u;
+  try { u = await api(`/api/admin/users/${id}`); } catch (e) { body.replaceChildren(emptyBlock({ title: '불러오지 못했습니다', text: errMsg(e) })); return; }
+
+  async function tempPw() {
+    if (!await confirmDialog({ title: '임시 비밀번호 발급', message: `${u.email} 계정의 비밀번호를 임시 비밀번호로 바꾸고, 모든 기기에서 로그아웃시킵니다. 본인 확인을 한 뒤에만 하세요.`, confirmText: '발급', danger: true })) return;
+    try {
+      const r = await api(`/api/admin/users/${id}/temp-password`, { method: 'POST' });
+      openDialog({ title: '임시 비밀번호', content: h('div', { class: 'stack' },
+        h('p', null, `${r.email}`), h('p', { class: 'ad-num', style: 'user-select:all;font-size:1.5rem' }, r.temp_password),
+        h('p', { class: 'hint' }, '사장님께 전달하고, 로그인한 뒤 설정에서 바꾸도록 안내해 주세요. 이 창을 닫으면 다시 볼 수 없어요.')) });
+    } catch (e) { toast(errMsg(e), 'err'); }
+  }
+  async function logoutAll() {
+    if (!await confirmDialog({ title: '모든 기기에서 로그아웃', message: '이 계정의 로그인을 모두 끊습니다. 계정을 도난당한 것 같을 때 씁니다.', confirmText: '로그아웃시키기' })) return;
+    try { const r = await api(`/api/admin/users/${id}/logout-all`, { method: 'POST' }); toast(`로그인 ${r.ended}개를 끊었어요.`); } catch (e) { toast(errMsg(e), 'err'); }
+  }
+
+  body.append(
+    h('section', { class: 'sheet' },
+      h('div', { class: 'sheet-h' }, h('h2', null, u.store_name || '(가게 이름 없음)'), h('span', { class: 'sub' }, u.email)),
+      h('dl', { class: 'ledger' },
+        h('div', null, h('dt', null, '가입'), h('dd', null, fmt(u.created_at))),
+        h('div', null, h('dt', null, '가입 방법'), h('dd', null, u.providers.map((p) => PROVIDER[p] || p).join(', ') || '이메일')),
+        h('div', null, h('dt', null, '마지막 로그인'), h('dd', null, fmt(u.last_login) || '로그아웃 상태'))),
+      h('p', { class: 'hint', style: 'margin-top:12px' }, u.identity_verified_at ? `본인인증 ${fmt(u.identity_verified_at)}` : '본인인증 안 함',
+        ` · 지금 로그인된 기기 ${u.active_sessions}개`)),
+    h('section', { class: 'sheet' },
+      h('div', { class: 'sheet-h' }, h('h2', null, '쓴 만큼')),
+      h('div', { class: 'ad-tiles ad-tiles-sm' }, Object.entries(u.counts).map(([k, n]) => tile(COUNT_LABEL[k] || k, n, '')))),
+    h('section', { class: 'sheet' },
+      h('div', { class: 'sheet-h' }, h('h2', null, '관리')),
+      h('div', { class: 'btn-row' },
+        h('button', { class: 'btn ghost', type: 'button', onclick: tempPw }, '임시 비밀번호 발급'),
+        h('button', { class: 'btn ghost', type: 'button', onclick: logoutAll }, '모든 기기에서 로그아웃')),
+      h('p', { class: 'hint', style: 'margin-top:10px' }, '계정 삭제는 사장님이 설정 화면에서 직접 하도록 두었어요(되돌릴 수 없어서).')),
+    u.recent_events.length ? h('section', { class: 'sheet' },
+      h('div', { class: 'sheet-h' }, h('h2', null, '최근 보안 기록')),
+      h('ul', { class: 'rows' }, u.recent_events.map((e) => h('li', null, h('div', { class: 'row' },
+        h('div', { class: 'row-main' }, h('span', { class: 'row-title' }, e.event), h('div', { class: 'row-sub' }, e.detail || '')),
+        h('div', { class: 'row-end xs muted' }, fmt(e.at))))))) : null);
+}
+
+/* ---------------------------------------------------------------- DB 보기(읽기 전용) */
+
+export async function renderTables(box) {
+  box.append(adminNav('#/admin/db'), h('div', { class: 'page-h' }, h('h1', null, 'DB 보기')));
+  box.append(h('p', { class: 'hint' }, '서버 데이터베이스의 표를 그대로 봅니다. 읽기만 돼요. 비밀번호·토큰 같은 칸은 가려서 보여 줘요.'));
+  const list = h('div', null, h('div', { class: 'skel' }));
+  box.append(h('section', { class: 'sheet' }, list));
+  let res;
+  try { res = await api('/api/admin/tables'); } catch (e) { list.replaceChildren(emptyBlock({ title: '불러오지 못했습니다', text: errMsg(e) })); return; }
+  list.replaceChildren(h('ul', { class: 'rows' }, res.items.map((t) => h('li', null, h('a', { class: 'row', href: `#/admin/db/${encodeURIComponent(t.name)}` },
+    h('div', { class: 'row-main' }, h('span', { class: 'row-title' }, t.name)),
+    h('div', { class: 'row-end' }, `${nf.format(t.rows)}줄`, icon('chevron', 18)))))));
+}
+
+export async function renderTable(box, name) {
+  box.append(adminNav('#/admin/db'), h('div', { class: 'page-h' },
+    h('a', { class: 'btn ghost sm', href: '#/admin/db' }, icon('back', 18), '표 목록'), h('h1', null, name)));
+  const q = h('input', { class: 'input', type: 'search', placeholder: '이 표에서 찾기', 'aria-label': '찾기' });
+  const info = h('p', { class: 'hint' });
+  const wrap = h('div', { class: 'ad-tbl-wrap' });
+  const prev = h('button', { class: 'btn ghost sm', type: 'button' }, '이전');
+  const next = h('button', { class: 'btn ghost sm', type: 'button' }, '다음');
+  box.append(h('section', { class: 'sheet' }, q, info, wrap, h('div', { class: 'btn-row', style: 'margin-top:10px' }, prev, next)));
+  const LIMIT = 50;
+  let offset = 0;
+  let timer;
+  async function load() {
+    let r;
+    try { r = await api(`/api/admin/tables/${encodeURIComponent(name)}?${new URLSearchParams({ q: q.value, offset, limit: LIMIT })}`); } catch (e) {
+      wrap.replaceChildren(emptyBlock({ title: '불러오지 못했습니다', text: errMsg(e) })); return;
+    }
+    info.textContent = r.total ? `${nf.format(r.total)}줄 중 ${nf.format(offset + 1)}–${nf.format(offset + r.rows.length)} (최근 것부터)` : '없음';
+    wrap.replaceChildren(h('table', { class: 'tbl' },
+      h('thead', null, h('tr', null, r.columns.map((c) => h('th', null, c)))),
+      h('tbody', null, r.rows.map((row) => h('tr', null, row.map((v) => h('td', { title: v == null ? '' : String(v) }, v == null ? h('span', { class: 'muted' }, '—') : String(v))))))));
+    prev.disabled = offset === 0;
+    next.disabled = offset + r.rows.length >= r.total;
+  }
+  q.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => { offset = 0; load(); }, 250); });
+  prev.addEventListener('click', () => { offset = Math.max(0, offset - LIMIT); load(); });
+  next.addEventListener('click', () => { offset += LIMIT; load(); });
+  load();
 }

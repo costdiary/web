@@ -24,6 +24,19 @@ class SignupIn(BaseModel):
     store_name: str = Field("", max_length=60)
     code: str = Field("", max_length=60)
     identity_verification_id: str = Field("", max_length=80)  # 본인인증을 켠 경우에만 필요(identity.py)
+    email_code: str = Field("", max_length=12)  # 이메일 인증을 켠 경우에만 필요(email_verify.py)
+
+
+class EmailCodeIn(BaseModel):
+    email: str = Field(max_length=120)
+    # 사람 확인(mail_guard.py): 브라우저가 푼 계산 문제와 답, 사람에게는 안 보이는 칸(프로그램만 채움)
+    pow_challenge: str = Field("", max_length=400)
+    pow_nonce: str = Field("", max_length=32)
+    website: str = Field("", max_length=200)
+
+
+class EmailVerifyIn(BaseModel):
+    code: str = Field(min_length=1, max_length=12)
 
 
 class LoginIn(BaseModel):
@@ -38,11 +51,16 @@ class SettingsIn(Base):
     vat_mode: Optional[Literal["incl", "excl"]] = None
 
 
-class LeadIn(Base):
-    name: str = Field("", max_length=60)
-    contact: str = Field(min_length=3, max_length=120)
-    biz_type: str = Field("", max_length=60)
-    message: str = Field("", max_length=1000)
+class FeedbackIn(Base):
+    category: Literal["idea", "inconvenience", "bug", "other"] = "idea"
+    message: str = Field(min_length=5, max_length=2000)
+    contact: str = Field("", max_length=120)
+    page: str = Field("", max_length=120)
+
+
+class FeedbackUpdateIn(Base):
+    status: Optional[Literal["new", "seen", "done"]] = None
+    admin_note: Optional[str] = Field(None, max_length=1000)
 
 
 class DeleteAccountIn(BaseModel):
@@ -56,6 +74,10 @@ class ChangePasswordIn(BaseModel):
 
 class ForgotPasswordIn(BaseModel):
     email: str = Field(max_length=120)
+    # 사람 확인(mail_guard.py): 브라우저가 푼 계산 문제와 답, 사람에게는 안 보이는 칸(프로그램만 채움)
+    pow_challenge: str = Field("", max_length=400)
+    pow_nonce: str = Field("", max_length=32)
+    website: str = Field("", max_length=200)
 
 
 class ResetPasswordIn(BaseModel):
@@ -111,9 +133,11 @@ class PrepItemIn(Base):
 
 class PrepIn(Base):
     name: str = Field(min_length=1, max_length=60)
-    unit_kind: Literal["g", "ml"]
+    unit_kind: Literal["g", "ml", "ea"]
     yield_qty: float = Field(gt=0, le=1_000_000)
     yield_unit: str = Field(min_length=1, max_length=10)
+    # 개수로 셀 때(unit_kind='ea') 화면에 보여 줄 말. 김치전 반죽 → '장', 몇 국자 나오는지로 셀 때 → '국자'.
+    count_label: Literal["개", "장", "국자", "인분"] | None = None
     items: list[PrepItemIn] = Field(default_factory=list, max_length=30)
 
 

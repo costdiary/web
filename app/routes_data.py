@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
 
 from . import auth, channels, config, costing, market, notifications, ocr, security, seed, services, units
-from .db import ISO, get_db, now_iso, transaction
+from .db import ISO, get_db, is_new, new_first, now_iso, transaction
 from .deps import current_user, writable_user
 from .routes_sales import _summary as _sales_summary
 from .schemas import IngredientIn, InvoiceConfirmIn, MenuIn
@@ -43,6 +43,9 @@ def ing_view(r, chg: dict | None = None, used: int = 0) -> dict:
     kind = r["unit_kind"]
     up = r["unit_price"]
     disp_unit = units.DISPLAY[kind][0]
+    label = r.get("unit_label") if kind == "ea" else None  # 미리 만든 재료를 장·국자로 셀 때
+    if label:
+        disp_unit = label
     disp_price = units.display_price(kind, up)[0] if up is not None else None
     eff = costing.eff_unit_cost(up, r["yield_pct"]) if up is not None else None
     eff_disp = units.display_price(kind, eff)[0] if eff is not None else None
@@ -56,6 +59,7 @@ def ing_view(r, chg: dict | None = None, used: int = 0) -> dict:
         "cut": r["cut"],
         "from_prep_id": r["from_prep_id"],
         "kind": kind,
+        "unit_label": label or None,
         "unit_choices": units.UI_UNITS[kind],
         "pack_size": r["pack_size"],
         "pack_unit": r["pack_unit"],
@@ -67,6 +71,8 @@ def ing_view(r, chg: dict | None = None, used: int = 0) -> dict:
         "effective_display_price": round(eff_disp, 2) if eff_disp is not None else None,
         "price_checked_at": r["price_checked_at"],
         "updated_at": r["updated_at"],
+        "created_at": r["created_at"],
+        "is_new": is_new(r["created_at"]),
         "used_in": used,
         "change_pct": None,
         "prev_display_price": None,
@@ -108,7 +114,7 @@ def list_ingredients(user: dict = Depends(current_user), db=Depends(get_db)):
     chg = services.price_changes(db, uid)
     used = services.used_counts(db, uid)
     rows = db.execute("SELECT * FROM ingredients WHERE user_id = ? ORDER BY name", (uid,)).fetchall()
-    return {"items": [ing_view(r, chg.get(r["id"]), used.get(r["id"], 0)) for r in rows]}
+    return {"items": new_first([ing_view(r, chg.get(r["id"]), used.get(r["id"], 0)) for r in rows])}
 
 
 @router.post("/ingredients")
@@ -120,9 +126,9 @@ def create_ingredient(body: IngredientIn, user: dict = Depends(writable_user), d
     try:
         with transaction(db):
             cur = db.execute(
-                "INSERT INTO ingredients(user_id, name, unit_kind, yield_pct, supplier, category, origin, grade, cut, updated_at) "
-                "VALUES (?,?,?,?,?,?,?,?,?,?)",
-                (uid, body.name, kind, body.yield_pct, body.supplier, body.category, body.origin, body.grade, body.cut, now),
+                "INSERT INTO ingredients(user_id, name, unit_kind, yield_pct, supplier, category, origin, grade, cut, updated_at, created_at) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                (uid, body.name, kind, body.yield_pct, body.supplier, body.category, body.origin, body.grade, body.cut, now, now),
             )
             iid = cur.lastrowid
             ing = db.execute("SELECT * FROM ingredients WHERE id = ?", (iid,)).fetchone()
@@ -138,11 +144,14 @@ def create_ingredient(body: IngredientIn, user: dict = Depends(writable_user), d
 
 @router.get("/ingredients/{iid}")
 def get_ingredient(iid: int, user: dict = Depends(current_user), db=Depends(get_db)):
-    uid = user["id"]
+    return _ing_detail(db, user["id"], iid)
+
+
+def _ing_detail(db, uid: int, iid: int) -> dict:
     item = _ing_one(db, uid, iid)
     kind = item["kind"]
     hist = db.execute(
-        "SELECT unit_price, pack_size, pack_unit, pack_price, source, created_at FROM price_history "
+        "SELECT id, unit_price, pack_size, pack_unit, pack_price, source, created_at FROM price_history "
         "WHERE ingredient_id = ? AND user_id = ? ORDER BY created_at DESC, id DESC LIMIT 40",
         (iid, uid),
     ).fetchall()
@@ -155,6 +164,7 @@ def get_ingredient(iid: int, user: dict = Depends(current_user), db=Depends(get_
         "item": item,
         "history": [
             {
+                "id": h["id"],
                 "date": h["created_at"],
                 "display_price": round(units.display_price(kind, h["unit_price"])[0], 2),
                 "pack_size": h["pack_size"],
@@ -171,13 +181,52 @@ def get_ingredient(iid: int, user: dict = Depends(current_user), db=Depends(get_
     }
 
 
+@router.delete("/ingredients/{iid}/history/{hid}")
+def delete_price_history(iid: int, hid: int, user: dict = Depends(writable_user), db=Depends(get_db)):
+    """가격 이력 한 줄을 지웁니다. 가장 최근 기록을 지우면 지금 단가도 그 바로 전 기록으로 되돌려서
+    식자재 단가·메뉴 원가·프렙 원가가 남은 이력과 어긋나지 않게 합니다. 마지막 한 줄은 지울 수 없습니다
+    (단가가 사라지면 메뉴 원가가 비어 버리므로, 틀린 가격은 구매 가격을 고쳐 저장하면 됩니다)."""
+    uid = user["id"]
+    ing = _owned(db, "ingredients", iid, uid)
+    if ing["from_prep_id"] is not None:
+        raise HTTPException(409, "이 식자재는 '미리 만든 재료'에서 자동으로 계산됩니다. 그 화면에서 고쳐 주세요.")
+    rows = db.execute(
+        "SELECT * FROM price_history WHERE ingredient_id = ? AND user_id = ? ORDER BY created_at DESC, id DESC",
+        (iid, uid),
+    ).fetchall()
+    target = next((r for r in rows if r["id"] == hid), None)
+    if target is None:
+        raise HTTPException(404, "찾을 수 없습니다.")
+    if len(rows) == 1:
+        raise HTTPException(409, "마지막 남은 가격 기록은 지울 수 없어요. 가격이 틀렸다면 위의 구매 가격을 고쳐 저장해 주세요.")
+    notifications.touch(uid)  # 가격 변동 알림 숫자를 다시 센다
+    rolled_back = rows[0]["id"] == hid
+    with transaction(db):
+        db.execute("DELETE FROM price_history WHERE id = ? AND user_id = ?", (hid, uid))
+        if rolled_back:
+            prev = rows[1]
+            db.execute(
+                "UPDATE ingredients SET unit_price=?, pack_size=?, pack_unit=?, pack_price=?, price_checked_at=?, updated_at=? "
+                "WHERE id=? AND user_id=?",
+                (prev["unit_price"], prev["pack_size"], prev["pack_unit"], prev["pack_price"], prev["created_at"], now_iso(), iid, uid),
+            )
+            from . import preps as preps_mod
+
+            preps_mod.recompute_preps_using(db, uid, iid)  # 이 식자재를 쓰는 프렙 원가도 따라 바뀐다
+            if ing["mk_item_id"]:
+                market.recompute_signal(db, uid, iid)
+    out = _ing_detail(db, uid, iid)
+    out["rolled_back"] = rolled_back
+    return out
+
+
 @router.put("/ingredients/{iid}")
 def update_ingredient(iid: int, body: IngredientIn, user: dict = Depends(writable_user), db=Depends(get_db)):
     notifications.touch(user["id"])  # 단가·매출이 바뀌면 종 숫자를 바로 다시 센다
     uid = user["id"]
     ing = _owned(db, "ingredients", iid, uid)
     if ing["from_prep_id"] is not None:
-        raise HTTPException(409, "이 식자재는 프렙 레시피에서 자동으로 계산됩니다. 프렙 화면에서 수정해 주세요.")
+        raise HTTPException(409, "이 식자재는 '미리 만든 재료'에서 자동으로 계산됩니다. 그 화면에서 고쳐 주세요.")
     unit = _canon(body.pack_unit)
     kind, _ = units.to_base(body.pack_size, unit)
     kind_changed = kind != ing["unit_kind"]
@@ -218,7 +267,7 @@ def delete_ingredient(iid: int, user: dict = Depends(writable_user), db=Depends(
     uid = user["id"]
     ing = _owned(db, "ingredients", iid, uid)
     if ing["from_prep_id"] is not None:
-        raise HTTPException(409, "이 식자재는 프렙 레시피에서 자동으로 만들어집니다. 프렙 화면에서 삭제해 주세요.")
+        raise HTTPException(409, "이 식자재는 '미리 만든 재료'에서 자동으로 만들어집니다. 그 화면에서 지워 주세요.")
     menus = db.execute(
         "SELECT DISTINCT m.name FROM menu_items mi JOIN menus m ON m.id = mi.menu_id WHERE mi.ingredient_id = ?",
         (iid,),
@@ -516,9 +565,9 @@ def confirm_invoice(body: InvoiceConfirmIn, user: dict = Depends(writable_user),
                     raise HTTPException(400, f"'{ln.name}': 이미 있는 식자재는 {allowed} 단위로 입력해야 합니다.")
             if ing is None:
                 cur = db.execute(
-                    "INSERT INTO ingredients(user_id, name, unit_kind, yield_pct, supplier, category, origin, grade, cut, updated_at) "
-                    "VALUES (?,?,?,?,?,?,?,?,?,?)",
-                    (uid, ln.name, kind, 100, body.supplier, "", ln.origin, ln.grade, ln.cut, now_iso()),
+                    "INSERT INTO ingredients(user_id, name, unit_kind, yield_pct, supplier, category, origin, grade, cut, updated_at, created_at) "
+                    "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                    (uid, ln.name, kind, 100, body.supplier, "", ln.origin, ln.grade, ln.cut, now_iso(), now_iso()),
                 )
                 ing = db.execute("SELECT * FROM ingredients WHERE id = ?", (cur.lastrowid,)).fetchone()
                 created = True

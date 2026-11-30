@@ -7,10 +7,10 @@ from contextlib import asynccontextmanager, closing
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, config, market, security, routes_account, routes_channels, routes_data, routes_import, routes_breakeven, routes_recipe, routes_sales, routes_area, routes_labor, routes_market, routes_payments, routes_ws, routes_preps, routes_orders, routes_donations, routes_identity, routes_admin, routes_notifications
+from . import __version__, config, market, security, routes_account, routes_channels, routes_data, routes_import, routes_breakeven, routes_recipe, routes_sales, routes_area, routes_labor, routes_market, routes_payments, routes_ws, routes_preps, routes_orders, routes_donations, routes_identity, routes_admin, routes_notifications, routes_menu_map, visits
 from .config import ROOT, load_env_file
 from .db import connect, init_db, transaction
 
@@ -38,9 +38,12 @@ TOSS_CSP = "https://*.tosspayments.com"
 # 이유로 넉넉히 열어 둔 것이라, 실제 키로 인증 창을 띄웠을 때 콘솔에 CSP 차단이 남으면 그 도메인을 더한다.
 PORTONE_CSP = "https://*.portone.io https://*.iamport.co https://*.danalpay.com https://*.danal.co.kr"
 PAY_CSP = f"{TOSS_CSP} {PORTONE_CSP}"
+# 구글 애널리틱스(GA4). 사장님이 쿠키 동의 창에서 "통계"를 허용했을 때만 화면이 이 스크립트를 불러온다(analytics.js).
+GA_SCRIPT_CSP = "https://www.googletagmanager.com"
+GA_CONNECT_CSP = "https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com"
 CSP = (
-    f"default-src 'self'; img-src 'self' data: blob: {PAY_CSP}; style-src 'self' 'unsafe-inline' {PAY_CSP}; "
-    f"script-src 'self' {PAY_CSP}; font-src 'self' {PAY_CSP}; connect-src 'self' {PAY_CSP}; "
+    f"default-src 'self'; img-src 'self' data: blob: {PAY_CSP} {GA_CONNECT_CSP}; style-src 'self' 'unsafe-inline' {PAY_CSP}; "
+    f"script-src 'self' {PAY_CSP} {GA_SCRIPT_CSP}; font-src 'self' {PAY_CSP}; connect-src 'self' {PAY_CSP} {GA_CONNECT_CSP}; "
     f"frame-src {PAY_CSP}; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 )
 
@@ -105,7 +108,7 @@ async def guard(request: Request, call_next):
     # 다른 사이트에서 몰래 보내는 요청(CSRF)을 막기 위해, 쓰기 요청은 직접 만든 헤더가 있어야 합니다.
     # PG 웹훅은 브라우저가 아니라 PG사 서버가 직접 호출하므로 이 헤더를 보내지 않습니다 — 대신
     # payments.parse_webhook() 의 서명 검증으로 보호합니다.
-    if request.method not in ("GET", "HEAD", "OPTIONS") and path.startswith("/api/") and not path.startswith("/api/payments/"):
+    if request.method not in ("GET", "HEAD", "OPTIONS") and path.startswith("/api/") and not path.startswith(("/api/payments/", "/api/ws/payments/")):
         if request.headers.get("x-requested-with") != "fetch":
             return JSONResponse({"detail": "잘못된 요청입니다."}, status_code=403)
     response = await call_next(request)
@@ -157,6 +160,7 @@ app.include_router(routes_donations.router)
 app.include_router(routes_identity.router)
 app.include_router(routes_admin.router)
 app.include_router(routes_notifications.router)
+app.include_router(routes_menu_map.router)
 
 
 @app.exception_handler(Exception)
@@ -169,6 +173,78 @@ async def on_error(request: Request, exc: Exception):
 @app.get("/robots.txt", include_in_schema=False)
 def robots():
     return PlainTextResponse(security.robots_txt())
+
+
+# ---------------------------------------------------------------- 검색엔진·AI 검색용 공개 문서
+GUIDE_DIR = STATIC_DIR / "guide"
+# static/guide/<이름>.html → 마지막으로 고친 날. 새 안내 글을 넣거나 내용을 고치면 여기도 고친다(사이트맵 lastmod로 실림).
+GUIDES = {
+    "no-profit": "2026-11-28",
+    "delivery-profit": "2026-11-28",
+    "cost-calculator": "2026-11-28",
+    "restaurant-cost": "2026-11-28",
+    "menu-cost-rate": "2026-11-28",
+    "receipt-management": "2026-11-28",
+}
+# 안내 글 목록(/guide)과 원가다이어리 소개(/about). 사이트맵에 함께 싣는다.
+PAGES = {"guide": ("guide/index.html", "2026-11-28"), "about": ("about.html", "2026-11-28")}
+HOME_UPDATED = "2026-11-28"
+
+
+@app.get("/llms.txt", include_in_schema=False)
+def llms_txt():
+    # AI가 원가다이어리를 한눈에 이해하도록 정리한 소개 글(llmstxt.org 형식)
+    return FileResponse(STATIC_DIR / "llms.txt", media_type="text/plain; charset=utf-8", headers={"Cache-Control": "public, max-age=3600"})
+
+
+@app.get("/sitemap.xml", include_in_schema=False)
+def sitemap():
+    base = security.site_url()
+    urls = [(f"{base}/", HOME_UPDATED)] + [(f"{base}/{k}", d) for k, (_, d) in PAGES.items()]
+    urls += [(f"{base}/guide/{g}", d) for g, d in GUIDES.items()]
+    body = "".join(f"<url><loc>{u}</loc><lastmod>{d}</lastmod></url>" for u, d in urls)
+    xml = f'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{body}</urlset>'
+    return Response(xml, media_type="application/xml", headers={"Cache-Control": "public, max-age=3600"})
+
+
+@app.get("/guide", include_in_schema=False)
+def guide_index(request: Request):
+    visits.record(request)
+    return FileResponse(STATIC_DIR / PAGES["guide"][0], headers={"Cache-Control": "public, max-age=600"})
+
+
+@app.get("/about", include_in_schema=False)
+def about(request: Request):
+    visits.record(request)
+    return FileResponse(STATIC_DIR / PAGES["about"][0], headers={"Cache-Control": "public, max-age=600"})
+
+
+# 같은 글이 /static/... 주소로도 열리면 검색엔진이 중복으로 볼 수 있어, 정식 주소로 옮겨 보낸다.
+@app.get("/static/guide/{name}.html", include_in_schema=False)
+def guide_static_redirect(name: str):
+    if name == "index":
+        return RedirectResponse("/guide", status_code=301)
+    if name in GUIDES:
+        return RedirectResponse(f"/guide/{name}", status_code=301)
+    return PlainTextResponse("찾는 글이 없습니다.", status_code=404)
+
+
+@app.get("/static/about.html", include_in_schema=False)
+def about_static_redirect():
+    return RedirectResponse("/about", status_code=301)
+
+
+@app.get("/static/index.html", include_in_schema=False)
+def index_static_redirect():
+    return RedirectResponse("/", status_code=301)
+
+
+@app.get("/guide/{slug}", include_in_schema=False)
+def guide(slug: str, request: Request):
+    if slug not in GUIDES:
+        return PlainTextResponse("찾는 글이 없습니다.", status_code=404)
+    visits.record(request)
+    return FileResponse(GUIDE_DIR / f"{slug}.html", headers={"Cache-Control": "public, max-age=600"})
 
 
 @app.get("/healthz")
@@ -193,6 +269,7 @@ def _is_market_host(request: Request) -> bool:
 def index(request: Request):
     if _is_market_host(request):
         return FileResponse(STATIC_DIR / "partner.html", headers={"Cache-Control": "no-cache"})
+    visits.record(request)  # 운영자용 방문자 수(쿠키 없음, 실패해도 화면은 그대로)
     return FileResponse(STATIC_DIR / "index.html", headers={"Cache-Control": "no-cache"})
 
 

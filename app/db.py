@@ -8,7 +8,7 @@ from __future__ import annotations
 import os
 import sqlite3
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from . import market_catalog
@@ -35,6 +35,21 @@ def parse_iso(s: str | None) -> datetime | None:
     if not s:
         return None
     return datetime.strptime(s, ISO).replace(tzinfo=timezone.utc)
+
+
+# 새로 추가한 식자재·프렙은 이 기간 동안 목록 맨 위에 'NEW'로 보입니다.
+NEW_DAYS = 3
+
+
+def is_new(created_at: str | None) -> bool:
+    t = parse_iso(created_at)
+    return t is not None and datetime.now(timezone.utc) - t < timedelta(days=NEW_DAYS)
+
+
+def new_first(items: list[dict]) -> list[dict]:
+    """is_new인 항목을 최근 것부터 맨 위로 올립니다. 나머지는 원래 순서(이름순)를 지킵니다."""
+    fresh = sorted((x for x in items if x["is_new"]), key=lambda x: x["created_at"], reverse=True)
+    return fresh + [x for x in items if not x["is_new"]]
 
 
 SCHEMA = """
@@ -78,6 +93,32 @@ CREATE TABLE IF NOT EXISTS password_resets (
   expires_at TEXT NOT NULL,
   created_at TEXT NOT NULL
 );
+
+-- 이메일 인증번호(21). 주소·용도마다 하나만 두고(새로 받으면 덮어씀), 10분 뒤 만료, 다섯 번 틀리면 무효.
+CREATE TABLE IF NOT EXISTS email_codes (
+  email TEXT NOT NULL,
+  purpose TEXT NOT NULL,
+  code_hash TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  expires_at TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (email, purpose)
+);
+
+-- 보낸 메일 기록(24). 하루·한 달 메일 한도를 공격으로 다 쓰지 못하게 세는 용도(mail_guard.py).
+-- 주소·IP는 해시로만 남긴다. 31일 지나면 지운다.
+CREATE TABLE IF NOT EXISTS mail_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  at TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  addr_key TEXT NOT NULL,
+  domain_key TEXT,
+  ip_key TEXT,
+  net_key TEXT,
+  device_key TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_mail_log_at ON mail_log(at);
+CREATE INDEX IF NOT EXISTS idx_mail_log_addr ON mail_log(addr_key, at);
 
 CREATE TABLE IF NOT EXISTS ingredients (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -569,6 +610,24 @@ CREATE TABLE IF NOT EXISTS leads (
   created_at TEXT NOT NULL
 );
 
+-- 개선사항 요청(예전 '도입 문의'를 대신함). 랜딩(로그인 전)과 앱(로그인 후) 양쪽에서 받는다.
+-- 로그인한 사장님이 보내면 user_id가 붙고, 계정을 지워도 요청 내용은 남긴다(user_id만 비움).
+-- 운영자 화면(#/admin/feedback)에서 상태를 new → seen → done 으로 바꾸며 처리한다.
+-- 새 표라 SCHEMA의 CREATE TABLE IF NOT EXISTS로 기존 DB에도 바로 생긴다. leads 표는 옛 문의 보관용으로 둔다.
+CREATE TABLE IF NOT EXISTS feedback (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  category TEXT NOT NULL DEFAULT 'idea',
+  message TEXT NOT NULL,
+  contact TEXT NOT NULL DEFAULT '',
+  page TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new', 'seen', 'done')),
+  admin_note TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_feedback_status ON feedback(status, id);
+
 -- [v12] 프렙 레시피(미리 끓여 두는 육수·소스 등)를 g/ml당 원가로 관리. 프렙 결과물은 전용 식자재 한 줄
 -- (ingredients.from_prep_id, migrate()에서 ALTER로 추가)로 자동 관리되어, 메뉴 원가 계산(costing.py)이
 -- 그대로 재사용된다. prep_items의 재료는 다른 프렙 결과물이 아닌 '원재료'만 허용한다(1단계만, 순환 방지).
@@ -576,7 +635,7 @@ CREATE TABLE IF NOT EXISTS preps (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
-  unit_kind TEXT NOT NULL CHECK (unit_kind IN ('g', 'ml')),
+  unit_kind TEXT NOT NULL CHECK (unit_kind IN ('g', 'ml', 'ea')),
   yield_qty REAL NOT NULL DEFAULT 0,
   ingredient_id INTEGER REFERENCES ingredients(id) ON DELETE CASCADE,
   updated_at TEXT NOT NULL,
@@ -698,6 +757,46 @@ CREATE TABLE IF NOT EXISTS ocr_logs (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_ocr_logs_user_day ON ocr_logs(user_id, created_at);
+
+-- 방문자 수(운영자 화면 #/admin/stats). 쿠키·외부 분석 도구 없이 서버가 첫 화면 요청을 직접 센다(visits.py).
+-- 날짜별 숫자만 오래 남기고, 같은 사람을 하루 한 번만 세는 데 쓰는 해시(visit_seen)와 그날의 소금(visit_salts)은
+-- 이틀 뒤 지운다. 새 표뿐이라 CREATE TABLE IF NOT EXISTS로 기존 DB에도 바로 생긴다(버전 번호 불필요).
+CREATE TABLE IF NOT EXISTS visit_daily (
+  day TEXT PRIMARY KEY,
+  views INTEGER NOT NULL DEFAULT 0,
+  visitors INTEGER NOT NULL DEFAULT 0,
+  member_visitors INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS visit_sources (
+  day TEXT NOT NULL,
+  source TEXT NOT NULL,
+  visitors INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (day, source)
+);
+CREATE TABLE IF NOT EXISTS visit_seen (
+  day TEXT NOT NULL,
+  vhash TEXT NOT NULL,
+  member INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (day, vhash)
+);
+CREATE TABLE IF NOT EXISTS visit_salts (
+  day TEXT PRIMARY KEY,
+  salt TEXT NOT NULL
+);
+-- 여러 날에 걸쳐 같은 사람을 알아보는 값(visit_ids). IP+브라우저 정보를 서버만 아는 비밀 키(visit_key)로 섞은
+-- 되돌릴 수 없는 값만 남기고, 31일 지나면 지운다. 그래서 '최근 30일 실제 방문자'까지만 셀 수 있다.
+CREATE TABLE IF NOT EXISTS visit_ids (
+  day TEXT NOT NULL,
+  vhash TEXT NOT NULL,
+  member INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (day, vhash)
+);
+CREATE INDEX IF NOT EXISTS idx_visit_ids_vid ON visit_ids(vhash, day);
+CREATE TABLE IF NOT EXISTS visit_key (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  secret TEXT NOT NULL,
+  since TEXT NOT NULL
+);
 """
 
 
@@ -741,7 +840,18 @@ def connect() -> sqlite3.Connection:
 # 19: 휴대폰 본인인증 — identity_verifications는 새 표(SCHEMA). users에 인증 결과 칸
 #     (verified_name/phone/birth, ci_hash, identity_verified_at, identity_required)을 ALTER로 더하고,
 #     한 사람 한 계정을 지키려고 ci_hash에 부분 UNIQUE 색인을 건다(기존 계정은 모두 NULL이라 충돌 없음).
-SCHEMA_VERSION = 19
+# 20: 도매마켓과 원가다이어리 분리 — 원가다이어리 알림 센터에서 '도매' 분류를 없앴다. 남아 있던
+#     도매 알림(kind가 ws_로 시작)과 '도매' 분류 켜고 끄기 기록을 지운다. 도매 소식은 도매마켓 화면에서 본다.
+# 21: 이메일 인증 — users.email_verified_at, email_codes 표. 기존 계정 중 소셜 로그인으로 들어와
+#     제공자가 확인해 준 진짜 이메일이 있는 계정은 확인된 것으로 채운다(이메일 가입 계정은 비워 둔다).
+# 22: 새로 추가한 식자재·프렙에 NEW 표시 — ingredients.created_at, preps.created_at을 ALTER로 더한다.
+#     기존 행은 언제 만들었는지 몰라 비워 둔다(NEW로 보이지 않음). 예시 데이터(seed.py)도 비워 둔다.
+# 23: 분류·등급·부위 자동완성 후보를 정육 밖의 분류까지 넉넉히(TERMS_SEED_V23, 약 640개) — INSERT OR IGNORE라 사장님 값은 그대로.
+# 24: 보낸 메일 기록(mail_log) — 새 표라 SCHEMA의 CREATE TABLE IF NOT EXISTS로 적용됨(ALTER 불필요). 번호만 올린다.
+# 25: 미리 만든 재료(프렙)를 개수(장·개)나 국자 수로도 셀 수 있게 — preps.unit_kind에 'ea'를 허용한다.
+#     SQLite는 CHECK를 고칠 수 없어 preps 표를 새로 만들어 옮긴다(다른 표가 preps를 가리키므로 그동안만
+#     외래 키 검사를 끈다). ingredients.unit_label: '개' 대신 보여 줄 말(장·국자·개). 비어 있으면 '개'.
+SCHEMA_VERSION = 25
 
 
 def _columns(conn: sqlite3.Connection, table: str) -> set[str]:
@@ -753,6 +863,11 @@ def migrate(conn: sqlite3.Connection) -> None:
     """예전 버전으로 만든 데이터베이스를 지금 구조로 맞춥니다. 칸만 더하고 기존 데이터는 건드리지 않습니다."""
     if conn.execute("PRAGMA user_version").fetchone()[0] >= SCHEMA_VERSION:
         return
+    # 25번: preps 표를 새로 만들 때 DROP TABLE이 연결된 식자재·재료 줄까지 지우지 않게, 트랜잭션 밖에서 외래 키를 끈다.
+    preps_sql = conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='preps'").fetchone()
+    rebuild_preps = bool(preps_sql) and "'ea'" not in preps_sql[0]
+    if rebuild_preps:
+        conn.execute("PRAGMA foreign_keys = OFF")
     conn.execute("BEGIN IMMEDIATE")
     try:
         # 다른 프로세스가 먼저 끝냈을 수 있어 잠근 뒤에 한 번 더 확인합니다.
@@ -862,11 +977,55 @@ def migrate(conn: sqlite3.Connection) -> None:
                 if col not in have:
                     conn.execute(f"ALTER TABLE users ADD COLUMN {col} {ddl}")
             conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_ci ON users(ci_hash) WHERE ci_hash IS NOT NULL")
+        if conn.execute("PRAGMA user_version").fetchone()[0] < 20:
+            conn.execute("DELETE FROM notifications WHERE substr(kind, 1, 3) = 'ws_'")
+            conn.execute("DELETE FROM notification_prefs WHERE category = 'market'")
+        if conn.execute("PRAGMA user_version").fetchone()[0] < 21:
+            if "email_verified_at" not in _columns(conn, "users"):
+                conn.execute("ALTER TABLE users ADD COLUMN email_verified_at TEXT")
+            conn.execute(
+                "UPDATE users SET email_verified_at = created_at WHERE email_verified_at IS NULL "
+                "AND email NOT LIKE '%@oauth.wongaenote.local' "
+                "AND id IN (SELECT user_id FROM oauth_accounts)"
+            )
+        if conn.execute("PRAGMA user_version").fetchone()[0] < 22:
+            for table in ("ingredients", "preps"):
+                if "created_at" not in _columns(conn, table):
+                    conn.execute(f"ALTER TABLE {table} ADD COLUMN created_at TEXT")
+        if conn.execute("PRAGMA user_version").fetchone()[0] < 23:
+            conn.executemany("INSERT OR IGNORE INTO mk_terms(kind, category, term) VALUES (?,?,?)", market_catalog.TERMS_SEED_V23)
+        if conn.execute("PRAGMA user_version").fetchone()[0] < 25:
+            if "unit_label" not in _columns(conn, "ingredients"):
+                conn.execute("ALTER TABLE ingredients ADD COLUMN unit_label TEXT")
+            if rebuild_preps:
+                cols = [c for c in ("id", "user_id", "name", "unit_kind", "yield_qty", "ingredient_id", "updated_at", "created_at")
+                        if c in _columns(conn, "preps")]
+                conn.execute(
+                    "CREATE TABLE preps_v25 ("
+                    "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                    "user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, "
+                    "name TEXT NOT NULL, "
+                    "unit_kind TEXT NOT NULL CHECK (unit_kind IN ('g', 'ml', 'ea')), "
+                    "yield_qty REAL NOT NULL DEFAULT 0, "
+                    "ingredient_id INTEGER REFERENCES ingredients(id) ON DELETE CASCADE, "
+                    "updated_at TEXT NOT NULL, "
+                    "created_at TEXT, "
+                    "UNIQUE (user_id, name))"
+                )
+                col_sql = ", ".join(cols)  # 위의 고정 목록에서만 고른 이름
+                conn.execute(f"INSERT INTO preps_v25({col_sql}) SELECT {col_sql} FROM preps")  # nosec B608
+                conn.execute("DROP TABLE preps")
+                conn.execute("ALTER TABLE preps_v25 RENAME TO preps")
+                if conn.execute("PRAGMA foreign_key_check").fetchone():
+                    raise RuntimeError("preps 표를 옮기는 중 연결이 깨졌습니다.")
         conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         conn.execute("COMMIT")
     except BaseException:
         conn.execute("ROLLBACK")
         raise
+    finally:
+        if rebuild_preps:
+            conn.execute("PRAGMA foreign_keys = ON")
 
 
 def init_db() -> None:

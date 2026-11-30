@@ -3,9 +3,11 @@
    → 시작 순서 → 하는 일·안 하는 일 → 가격 → 자주 묻는 질문 → 마지막 권유.
    데모 숫자는 체험용 예시 가게(app/seed.py)와 같은 값이고, 계산식은 app/costing.py·app/labor.py를 줄여 옮긴 것.
    실제 시세나 실제 정산 금액이 아니므로 화면에도 '예시'라고 적는다. 스타일은 static/landing.css(.lp 아래). */
-import { h, api, app, field, busy, errMsg, n0, n1, roundUp100, selectOf, icon } from './core.js';
+import { h, app, n0, n1, roundUp100, icon, DONATE_ENABLED } from './core.js';
 import { openSignup, openLogin } from './auth.js';
 import { openDataNotice, openTerms } from './legal.js';
+import { openCookieSettings } from './analytics.js';
+import { feedbackForm } from './feedback.js';
 
 export { openDataNotice, openTerms };
 
@@ -233,7 +235,7 @@ function demoMenu() {
       h('h3', null, '메뉴마다 남는 돈이 보여요'),
       h('p', null, '재료와 양만 넣으면 원가율과 한 그릇에 남는 돈이 나와요. 목표 원가율에 맞추려면 얼마를 받아야 하는지도 같이 계산해 둬요.'),
       h('ul', { class: 'lp-ticks' },
-        h('li', null, '육수·소스 같은 프렙 레시피도 g·ml당 원가로'),
+        h('li', null, '육수·양념장·반죽처럼 미리 만든 재료도 1장·1국자·1g당 원가로'),
         h('li', null, '부가세 포함·별도 기준 중에 고를 수 있어요'),
         h('li', null, '막대를 움직여 보세요. 배달 손익·손익분기 탭에도 이어져요'))),
     h('div', { class: 'lp-panel' },
@@ -464,31 +466,6 @@ function faqList() {
   return h('div', { class: 'lp-faq' }, items, more);
 }
 
-/* ─── 도입 문의 ─── */
-function leadForm() {
-  const name = h('input', { class: 'input', type: 'text', name: 'name', maxLength: 60, autocomplete: 'name' });
-  const contact = h('input', { class: 'input', type: 'text', maxLength: 120, name: 'contact', placeholder: '예: 010-1234-5678 또는 me@example.com', autocomplete: 'off', spellcheck: false });
-  const biz = selectOf(['한식', '분식', '고깃집', '주점', '카페·베이커리', '기타'], '한식');
-  const msg = h('textarea', { class: 'textarea', maxLength: 1000, placeholder: '메뉴 수, 쓰고 계신 방식(수기·엑셀 등)을 적어 주시면 답변이 빨라요.' });
-  const err = h('div', { class: 'form-err', role: 'alert', hidden: true });
-  const btn = h('button', { class: 'lp-btn is-primary', type: 'submit' }, '문의 보내기');
-  const form = h('form', { class: 'lp-form', novalidate: true }, err,
-    h('div', { class: 'two' }, field('이름', name), field('연락처', contact)),
-    field('업종', biz), field('문의 내용 (선택)', msg), btn);
-  form.addEventListener('submit', async (ev) => {
-    ev.preventDefault();
-    err.hidden = true;
-    if (contact.value.trim().length < 3) { err.textContent = '답변받을 연락처를 입력해 주세요.'; err.hidden = false; return; }
-    await busy(btn, async () => {
-      try {
-        await api('/api/leads', { method: 'POST', body: { name: name.value, contact: contact.value, biz_type: biz.value, message: msg.value } });
-      } catch (e) { err.textContent = errMsg(e); err.hidden = false; return; }
-      form.replaceChildren(h('p', { role: 'status' }, '문의를 접수했어요. 남겨 주신 연락처로 답변드릴게요.'));
-    });
-  });
-  return form;
-}
-
 /* 로고: 밝은 화면용(짙은 갈색 글씨)과 어두운 화면용(크림색 글씨)을 함께 두고 CSS로 하나만 보인다 */
 function logo() {
   return [
@@ -526,8 +503,10 @@ export function renderLanding(root, onAuth) {
         h('a', { href: '#lp-features', onclick: jump('lp-features') }, '계산해 보기'),
         h('a', { href: '#lp-start', onclick: jump('lp-start') }, '시작 방법'),
         h('a', { href: '#lp-price', onclick: jump('lp-price') }, '가격'),
-        h('a', { href: '#lp-faq', onclick: jump('lp-faq') }, '자주 묻는 질문')),
+        h('a', { href: '#lp-faq', onclick: jump('lp-faq') }, '자주 묻는 질문'),
+        h('a', { href: '/guide' }, '안내 글')),
       h('div', { class: 'lp-top-act' },
+        h('a', { class: 'lp-top-guide', href: '/guide' }, '안내 글'),
         h('button', { class: 'lp-btn is-ghost is-sm', type: 'button', onclick: login }, '로그인'),
         h('button', { class: 'lp-btn is-primary is-sm', type: 'button', onclick: start }, '회원가입'))));
 
@@ -542,7 +521,7 @@ export function renderLanding(root, onAuth) {
             h('h1', { id: 'lp-hero-t', class: 'rv' }, '흩어진 원가를', h('br'), h('span', { class: 'lp-hl' }, '한곳에서'), ' 정리하세요'),
             h('p', { class: 'lp-lead rv' }, '엑셀로 계산하던 원가, 이제 영수증·거래명세서만 입력하면 메뉴별로 바로 계산해 드려요.'),
             h('div', { class: 'lp-cta-row rv' },
-              cta('무료로 시작하기'),
+              cta('시작하기'),
               h('a', { class: 'lp-btn is-ghost is-lg lp-hide-m', href: '#lp-features', onclick: jump('lp-features') }, '직접 계산해 보기')),
             h('ul', { class: 'lp-proof rv' },
               h('li', null, icon('check', 16), '모든 기능 무료'),
@@ -589,7 +568,7 @@ export function renderLanding(root, onAuth) {
             h('p', null, '재고·발주까지 다 하려다 숫자가 틀리는 것보다, 원가 하나를 정확하게 보는 데 집중했어요.')),
           h('div', { class: 'lp-scope' },
             h('div', { class: 'lp-scope-yes rv' }, h('h3', null, '이런 건 잘해요'), h('ul', null,
-              ['식자재 단가와 가격 변동 이력', '수율을 반영한 실제 사용 단가', '메뉴별 원가율·남는 돈·권장 판매가', '육수·소스 프렙 레시피 원가', '배달앱 수수료를 뺀 배달 손익', '고정비·직원 급여로 손익분기 매출', '엑셀·CSV 가져오기와 내려받기'].map((t) => h('li', null, icon('check', 16), t)))),
+              ['식자재 단가와 가격 변동 이력', '수율을 반영한 실제 사용 단가', '메뉴별 원가율·남는 돈·권장 판매가', '육수·양념장·반죽 같은 미리 만든 재료 원가', '배달앱 수수료를 뺀 배달 손익', '고정비·직원 급여로 손익분기 매출', '엑셀·CSV 가져오기와 내려받기'].map((t) => h('li', null, icon('check', 16), t)))),
             h('div', { class: 'lp-scope-no rv' }, h('h3', null, '이건 안 해요'), h('ul', null,
               ['재고 수량 관리', '발주·주문', 'POS·배달앱 자동 연동', '세금계산서 발행'].map((t) => h('li', null, icon('x', 16), t))))))),
 
@@ -601,8 +580,10 @@ export function renderLanding(root, onAuth) {
               h('h2', { id: 'lp-price-t' }, '가격'),
               h('p', { class: 'lp-price-big' }, h('span', null, '0'), '원'),
               h('p', { class: 'lp-price-head' }, '체험판도, 개수 제한도, 기간도 없습니다'),
-              h('p', null, '원가다이어리의 모든 기능은 무료입니다. 광고와 후원으로만 운영되기 때문에 사장님은 아무 비용 없이 사용하실 수 있습니다.'),
-              cta('무료로 시작하기', 'is-accent is-lg')),
+              h('p', null, DONATE_ENABLED
+                ? '원가다이어리의 모든 기능은 무료입니다. 광고와 후원으로만 운영되기 때문에 사장님은 아무 비용 없이 사용하실 수 있습니다.'
+                : '원가다이어리의 모든 기능은 무료입니다. 사장님은 아무 비용 없이 사용하실 수 있습니다.'),
+              cta('시작하기', 'is-accent is-lg')),
             h('ul', { class: 'lp-price-r' },
               h('li', null, icon('check', 18), '식자재·메뉴 등록 개수 제한 없음'),
               h('li', null, icon('check', 18), '가격 이력과 원가 알림'),
@@ -615,30 +596,38 @@ export function renderLanding(root, onAuth) {
         h('div', { class: 'lp-wrap lp-faq-wrap' },
           h('div', { class: 'lp-sec-h is-left rv' },
             h('h2', { id: 'lp-faq-t' }, '자주 묻는 질문'),
-            h('p', null, '더 궁금한 점은 아래 문의로 남겨 주세요.')),
+            h('p', null, '바라는 점이나 불편한 점은 맨 아래 개선사항 요청으로 남겨 주세요.')),
           h('div', { class: 'rv' }, faqList()))),
 
-      /* 마지막 권유 + 문의 */
+      /* 마지막 권유 + 개선사항 요청 */
       h('section', { class: 'lp-sec lp-final', 'aria-labelledby': 'lp-final-t' },
         h('div', { class: 'lp-wrap' },
           h('div', { class: 'lp-final-in rv' },
             h('h2', { id: 'lp-final-t' }, '오늘 받은 명세서 한 장으로', h('br'), '시작해 보세요'),
             h('p', null, socialLine(pub)),
-            h('div', { class: 'lp-cta-row is-center' }, cta('무료로 시작하기', 'is-accent is-lg'))),
+            h('div', { class: 'lp-cta-row is-center' }, cta('시작하기', 'is-accent is-lg'))),
           h('details', { class: 'lp-lead-box rv' },
-            h('summary', null, h('span', null, h('b', null, '도입 문의'), ' 우리 가게에 맞는지 먼저 물어보셔도 돼요'), h('span', { class: 'lp-faq-ic', 'aria-hidden': 'true' })),
-            leadForm())))),
+            h('summary', null, h('span', null, h('b', null, '개선사항 요청'), ' 있었으면 하는 기능, 불편한 점을 알려 주세요'), h('span', { class: 'lp-faq-ic', 'aria-hidden': 'true' })),
+            feedbackForm({ btnClass: 'lp-btn is-primary', formClass: 'lp-form', page: 'landing' }))))),
 
     h('footer', { class: 'lp-foot' },
       h('div', { class: 'lp-wrap lp-foot-in' },
         h('span', { class: 'lp-brand is-sm' }, logo(), pub.business_name && pub.business_name !== '원가다이어리' ? h('span', null, pub.business_name) : null),
         pub.contact_email ? h('a', { href: `mailto:${pub.contact_email}` }, pub.contact_email) : null,
+        h('a', { class: 'lp-link', href: '/guide/no-profit' }, '남는 게 없을 때'),
+        h('a', { class: 'lp-link', href: '/guide/delivery-profit' }, '배달 손익 계산'),
+        h('a', { class: 'lp-link', href: '/guide/cost-calculator' }, '원가계산기'),
+        h('a', { class: 'lp-link', href: '/guide/restaurant-cost' }, '음식점 원가 계산법'),
+        h('a', { class: 'lp-link', href: '/guide/menu-cost-rate' }, '메뉴 원가율 계산법'),
+        h('a', { class: 'lp-link', href: '/guide/receipt-management' }, '영수증 관리법'),
+        h('a', { class: 'lp-link', href: '/about' }, '서비스 소개'),
         h('button', { class: 'lp-link', type: 'button', onclick: openTerms }, '이용약관'),
-        h('button', { class: 'lp-link', type: 'button', onclick: openDataNotice }, h('b', null, '개인정보처리방침')))),
+        h('button', { class: 'lp-link', type: 'button', onclick: openDataNotice }, h('b', null, '개인정보처리방침')),
+        h('button', { class: 'lp-link', type: 'button', onclick: openCookieSettings }, '쿠키 설정'))),
 
     /* 모바일: 스크롤하면 아래에 붙는 가입 버튼 */
     h('div', { class: 'lp-dock', 'aria-hidden': 'true' },
-      h('button', { class: 'lp-btn is-primary is-lg', type: 'button', tabindex: '-1', onclick: start }, '무료로 시작하기')));
+      h('button', { class: 'lp-btn is-primary is-lg', type: 'button', tabindex: '-1', onclick: start }, '시작하기')));
 
   root.replaceChildren(page);
 

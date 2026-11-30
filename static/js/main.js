@@ -1,7 +1,7 @@
 /* 앱 시작: 로그인 확인 → 소개 화면 또는 앱 틀 + 화면 전환 */
 import { h, $, api, app, bus, refreshMe, icon, toast, errMsg, ApiError, openDialog } from './core.js';
 import { skeleton, emptyBlock } from './ui.js';
-import { renderLanding } from './landing.js?v=20';
+import { renderLanding } from './landing.js?v=24';
 import * as dashboard from './dashboard.js';
 import * as ingredients from './ingredients.js';
 import * as menus from './menus.js';
@@ -12,20 +12,22 @@ import * as salesPage from './sales.js';
 import * as areaPage from './area.js';
 import * as channels from './channels.js';
 import * as recipe from './recipe.js';
-import * as builder from './builder.js';
 import * as importer from './import.js';
 import * as laborPage from './labor.js';
 import * as more from './more.js';
 import * as notifPage from './notifications.js';
-import * as market from './market.js';
-import { openMarketNotice } from './market.js';
 import * as preps from './preps.js';
+import * as menuMap from './menumap.js';
+import * as menuIdeas from './ideas.js';
 import * as orders from './orders.js';
 import * as donate from './donate.js';
 import * as admin from './admin.js';
+import * as feedbackPage from './feedback.js';
+import { initAnalytics, page as gaPage } from './analytics.js';
 import { MARKET_ENABLED, setMarketEnabled, ORDERS_ENABLED, setOrdersEnabled, DONATE_ENABLED, setDonateEnabled } from './core.js';
 import { openResetPassword, openSignup } from './auth.js';
 import { consumeIdentityReturn, identityBox } from './identity.js';
+import * as help from './help.js';
 
 const root = document.getElementById('app');
 let token = 0;
@@ -35,7 +37,8 @@ let token = 0;
 //
 // 휴대폰 아래 메뉴는 엄지로 누르기 좋은 5칸으로 고정한다: 매일 쓰는 홈·식자재·명세서·메뉴와 나머지를 모은 '전체'.
 // (예전에는 매출관리·도매마켓·후원·설정까지 7~9칸이라 390px 화면에서 '설정'이 밖으로 밀렸다.)
-// PC 왼쪽 메뉴는 공간이 넉넉하니 more.js의 분류(원가·매출·손익·도매·더 보기)를 그대로 다 보여 준다.
+// PC 왼쪽 메뉴는 공간이 넉넉하니 more.js의 분류(원가·매출·손익·더 보기)를 그대로 다 보여 준다.
+// 도매마켓은 원가다이어리와 다른 서비스라 이 앱에는 화면이 없다(설정의 '도매마켓 연결'에서 링크로만 간다).
 // 화면(route)마다 tab = 휴대폰 아래 메뉴에서 켜질 칸, nav = PC 왼쪽 메뉴에서 켜질 줄(없으면 tab).
 function getTabs() {
   return [
@@ -52,18 +55,22 @@ function getRoutes() {
     { re: /^#?\/?$/, tab: '#/', title: '홈', run: (box) => dashboard.render(box) },
     { re: /^#\/ingredients\/?$/, tab: '#/ingredients', title: '식자재', run: (box) => ingredients.render(box) },
     { re: /^#\/menus\/?$/, tab: '#/menus', title: '메뉴', run: (box) => menus.renderList(box) },
-    { re: /^#\/menus\/build\/?$/, tab: '#/menus', title: '그릇 채우기로 메뉴 만들기', run: (box) => builder.render(box) },
     { re: /^#\/menus\/photo\/?$/, tab: '#/menus', title: '사진으로 메뉴 만들기', run: (box) => recipe.render(box) },
+    { re: /^#\/menus\/map\/?$/, tab: '#/menus', nav: '#/menus/map', title: '재료 연결표', run: (box) => menuMap.render(box) },
+    { re: /^#\/menus\/ideas\/?$/, tab: '#/menus', nav: '#/menus/ideas', title: '메뉴 추천', run: (box) => menuIdeas.render(box) },
     { re: /^#\/menus\/new\/?$/, tab: '#/menus', title: '새 메뉴', run: (box) => menus.renderEditor(box, null) },
     { re: /^#\/menus\/(\d+)\/?$/, tab: '#/menus', title: '메뉴 수정', run: (box, m) => menus.renderEditor(box, Number(m[1])) },
-    { re: /^#\/preps\/?$/, tab: '#/menus', nav: '#/preps', title: '프렙 레시피', run: (box) => preps.renderList(box) },
-    { re: /^#\/preps\/new\/?$/, tab: '#/menus', nav: '#/preps', title: '새 프렙', run: (box) => preps.renderEditor(box, null) },
-    { re: /^#\/preps\/(\d+)\/?$/, tab: '#/menus', nav: '#/preps', title: '프렙 수정', run: (box, m) => preps.renderEditor(box, Number(m[1])) },
+    { re: /^#\/preps\/?$/, tab: '#/menus', nav: '#/preps', title: '미리 만든 재료', run: (box) => preps.renderList(box) },
+    { re: /^#\/preps\/new\/?$/, tab: '#/menus', nav: '#/preps', title: '미리 만든 재료 추가', run: (box) => preps.renderEditor(box, null) },
+    { re: /^#\/preps\/(\d+)\/?$/, tab: '#/menus', nav: '#/preps', title: '미리 만든 재료 고치기', run: (box, m) => preps.renderEditor(box, Number(m[1])) },
     { re: /^#\/invoice\/?$/, tab: '#/invoice', title: '거래명세서', run: (box) => invoice.render(box) },
     { re: /^#\/settings\/?$/, tab: '#/more', nav: '#/settings', title: '설정', run: (box) => settings.render(box) },
     { re: /^#\/import\/?$/, tab: '#/more', nav: '#/import', title: '가져오기', run: (box) => importer.render(box) },
     { re: /^#\/more\/?$/, tab: '#/more', title: '전체 메뉴', run: (box) => more.render(box) },
     { re: /^#\/revenue\/?$/, tab: '#/more', title: '전체 메뉴', run: (box) => more.render(box) }, // 예전 '매출관리' 주소
+    { re: /^#\/help\/?$/, tab: '#/more', nav: '#/help', title: '사용 설명서', run: (box) => help.render(box, null) },
+    { re: /^#\/help\/([a-z]+)\/?$/, tab: '#/more', nav: '#/help', title: '사용 설명서', run: (box, m) => help.render(box, m[1]) },
+    { re: /^#\/feedback\/?$/, tab: '#/more', nav: '#/feedback', title: '개선사항 요청', run: (box) => feedbackPage.render(box) },
     { re: /^#\/notifications\/?$/, tab: '#/more', nav: '#/notifications', title: '알림', run: (box) => notifPage.render(box) },
     { re: /^#\/breakeven\/?$/, tab: '#/more', nav: '#/breakeven', title: '손익분기·목표 매출', run: (box) => breakeven.render(box) },
     { re: /^#\/labor\/?$/, tab: '#/more', nav: '#/labor', title: '직원 급여', run: (box) => laborPage.render(box) },
@@ -71,14 +78,22 @@ function getRoutes() {
     { re: /^#\/area\/?$/, tab: '#/more', nav: '#/area', title: '주변 상권', run: (box) => areaPage.render(box) },
     { re: /^#\/delivery\/?$/, tab: '#/more', nav: '#/delivery', title: '배달앱 수수료', run: (box) => channels.render(box) },
     ...(ORDERS_ENABLED ? [{ re: /^#\/orders\/?$/, tab: '#/more', nav: '#/orders', title: '주문건 연동', run: (box) => orders.render(box) }] : []),
-    ...(MARKET_ENABLED ? [
-      { re: /^#\/market\/?$/, tab: '#/more', nav: '#/market', title: '도매마켓', run: (box) => market.render(box) },
-      { re: /^#\/market\/offers\/?$/, tab: '#/more', nav: '#/market/offers', title: '단가제안받기', run: (box) => market.renderOffers(box) },
-      { re: /^#\/market\/connections\/?$/, tab: '#/more', nav: '#/market/connections', title: '연결 요청', run: (box) => market.renderConnections(box) },
-    ] : []),
+    // 예전 도매 주소(#/market…)로 들어오면 도매마켓이 따로 열린다는 안내만 보여 준다.
+    // 도매마켓 서비스 전(MARKET_ENABLED 꺼짐, 기본값)에는 이 안내도 숨기고 홈으로 보낸다.
+    ...(MARKET_ENABLED ? [{ re: /^#\/market(?:\/.*)?$/, tab: '#/more', nav: '#/settings', title: '도매마켓', run: (box) => box.append(h('section', { class: 'sheet' }, emptyBlock({
+      title: '도매마켓은 따로 열려요',
+      text: '도매마켓은 원가다이어리와 다른 서비스예요. 받은 단가 제안·떨이·연결 요청은 도매마켓에서 원가다이어리 계정으로 로그인해 볼 수 있어요.',
+      actions: [h('a', { class: 'btn', href: app.pub.market_url || '/partner' }, '도매마켓 열기'), h('a', { class: 'btn ghost', href: '#/settings' }, '설정으로')],
+    }))) }] : []),
     // 결제위젯이 성공·실패 후 "#/donate?paymentKey=...&orderId=..." 형태로 돌려보내므로 쿼리스트링도 받아 준다.
     ...(DONATE_ENABLED ? [{ re: /^#\/donate(?:\/|\?.*)?$/, tab: '#/more', nav: '#/donate', title: '후원하기', run: (box) => donate.render(box) }] : []),
     // 사이드바에는 안 보이고, 운영자가 주소를 직접 쳐서 들어가는 화면(권한은 서버가 막음).
+    { re: /^#\/admin\/stats\/?$/, tab: '#/admin/stats', title: '운영 현황', run: (box) => admin.renderStats(box) },
+    { re: /^#\/admin\/feedback\/?$/, tab: '#/admin/feedback', title: '개선사항 요청', run: (box) => admin.renderFeedback(box) },
+    { re: /^#\/admin\/users\/?$/, tab: '#/admin/users', title: '사장님 계정', run: (box) => admin.renderUsers(box) },
+    { re: /^#\/admin\/users\/(\d+)\/?$/, tab: '#/admin/users', title: '계정 상세', run: (box, m) => admin.renderUser(box, Number(m[1])) },
+    { re: /^#\/admin\/db\/?$/, tab: '#/admin/db', title: 'DB 보기', run: (box) => admin.renderTables(box) },
+    { re: /^#\/admin\/db\/([a-z_0-9]+)\/?$/, tab: '#/admin/db', title: 'DB 보기', run: (box, m) => admin.renderTable(box, m[1]) },
     { re: /^#\/admin\/ocr\/?$/, tab: '#/admin/ocr', title: 'OCR 인식 로그', run: (box) => admin.renderOcrLogs(box) },
     { re: /^#\/admin\/ocr\/(\d+)\/?$/, tab: '#/admin/ocr', title: 'OCR 인식 로그', run: (box, m) => admin.renderOcrLog(box, Number(m[1])) },
   ];
@@ -117,13 +132,6 @@ function renderShell() {
   notifPage.startPolling();
 }
 
-let noticeShown = false;
-function maybeShowMarketNotice() {
-  if (!MARKET_ENABLED || noticeShown || !app.me || !app.me.market || !app.me.market.notice_required) return;
-  noticeShown = true;
-  openMarketNotice({ onDone: () => { refreshMe(); if (location.hash.startsWith('#/market')) route(); } });
-}
-
 async function route() {
   const main = $('#main');
   if (!main || !app.me) return;
@@ -134,6 +142,7 @@ async function route() {
   const mine = ++token;
   for (const d of document.querySelectorAll('dialog[open]')) d.close();
   document.title = `${r.title} · 원가다이어리`;
+  gaPage(hash, document.title);
   for (const a of document.querySelectorAll('.tab')) {
     if (a.dataset.tab === r.tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   }
@@ -209,20 +218,21 @@ async function boot() {
   setMarketEnabled(app.pub.market_enabled);
   setOrdersEnabled(app.pub.orders_enabled);
   setDonateEnabled(app.pub.donation_enabled);
+  initAnalytics(app.pub);
   app.me = null;
   if (app.pub.logged_in) {
     try { await refreshMe(); } catch { app.me = null; }
   }
   if (!app.me) {
-    document.title = '원가다이어리 · 식당 식자재 단가와 메뉴 원가율 관리';
+    document.title = '원가다이어리 · 식당 원가계산기, 메뉴 원가율·영수증 관리 무료 앱';
     renderLanding(root, boot);
+    gaPage('/');
     await finishIdentityReturn(ivReturn);
     return;
   }
   await finishIdentityReturn(ivReturn);
   renderShell();
   await route();
-  maybeShowMarketNotice();
   maybeRequireIdentity();
 }
 
@@ -233,8 +243,9 @@ function leaveApp(message) {
   app.me = null;
   noticeShown = false;
   if (location.hash) history.replaceState(null, '', location.pathname);
-  document.title = '원가다이어리 · 식당 식자재 단가와 메뉴 원가율 관리';
+  document.title = '원가다이어리 · 식당 원가계산기, 메뉴 원가율·영수증 관리 무료 앱';
   renderLanding(root, boot);
+  gaPage('/');
   window.scrollTo(0, 0);
   if (message) toast(message, 'err');
 }
@@ -251,6 +262,7 @@ bus.addEventListener('me-changed', () => {
   if (app.me?.notifications) notifPage.setUnread(app.me.notifications.unread);
 });
 
+help.applyTextSize(); // 사용 설명서에서 고른 글자 크기(이 기기에 저장)
 boot();
 
 if ('serviceWorker' in navigator) {

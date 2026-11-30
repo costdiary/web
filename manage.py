@@ -6,6 +6,7 @@
   python manage.py set-plan owner@example.com --days 30     # 유료 이용 기간을 오늘부터 30일로 설정(이미 유료면 거기서 연장)
   python manage.py set-trial owner@example.com --days 14    # 체험 기간을 오늘부터 14일로 다시 설정
   python manage.py set-password owner@example.com           # 비밀번호를 잊은 사장님께 임시 비밀번호 발급
+  python manage.py verify-email owner@example.com          # 본인 주소임을 직접 확인한 계정을 '이메일 확인됨'으로 표시
   python manage.py leads --csv leads.csv
   python manage.py backup
 """
@@ -73,6 +74,15 @@ def cmd_set_password(db, args):
     print("  본인 확인 후 사장님께 전달하고, 로그인한 뒤 설정에서 바꾸도록 안내하세요. 기존 로그인은 모두 해제했습니다.")
 
 
+def cmd_verify_email(db, args):
+    u = _find_user(db, args.email)
+    if u["email_verified_at"]:
+        print(f"{u['email']}: 이미 이메일이 확인된 계정입니다({u['email_verified_at'][:10]}).")
+        return
+    db.execute("UPDATE users SET email_verified_at = ? WHERE id = ?", (now_iso(), u["id"]))
+    print(f"{u['email']}: 이메일 확인됨으로 표시했습니다. (메일 발송 설정 전에 운영자 계정을 쓸 때만 쓰세요)")
+
+
 def cmd_leads(db, args):
     rows = db.execute("SELECT * FROM leads ORDER BY id").fetchall()
     if args.csv:
@@ -97,7 +107,14 @@ def cmd_stats(db, args):
     print(f"식자재 {q('SELECT COUNT(*) FROM ingredients')}개, 메뉴 {q('SELECT COUNT(*) FROM menus')}개, 반영한 명세서 {q('SELECT COUNT(*) FROM invoices')}장")
     ym = datetime.now(timezone(timedelta(hours=9))).strftime("%Y-%m")
     used = db.execute("SELECT COALESCE(SUM(count),0) FROM ocr_usage WHERE ym = ?", (ym,)).fetchone()[0]
-    print(f"이번 달({ym}) 자동 인식 사용 {used}회, 도입 문의 {q('SELECT COUNT(*) FROM leads')}건")
+    fb_new = q("SELECT COUNT(*) FROM feedback WHERE status = 'new'")
+    print(f"이번 달({ym}) 자동 인식 사용 {used}회, 새 개선사항 요청 {fb_new}건")
+    from app import visits
+    st = visits.summary(db, 30)
+    v, sg = st["visits"], st["signups"]
+    since = f" (방문 집계 시작 {v['tracking_since']})" if v["tracking_since"] else " (방문 집계는 아직 기록 없음)"
+    print(f"가입 오늘 {sg['today']}명, 최근 7일 {sg['week']}명, 최근 30일 {sg['period']}명")
+    print(f"방문자 오늘 {v['today']}명, 최근 7일 {v['week']}명, 최근 30일 {v['period']}명(조회 {v['period_views']}회){since}")
     print(f"기준 시각 {now}")
 
 
@@ -230,7 +247,10 @@ def main() -> None:
     sw = sub.add_parser("set-password", help="비밀번호를 잊은 사용자에게 임시 비밀번호 발급")
     sw.add_argument("email")
     sw.set_defaults(fn=cmd_set_password)
-    sl = sub.add_parser("leads", help="도입 문의 보기/내보내기")
+    sv = sub.add_parser("verify-email", help="계정 주인이 맞는지 직접 확인한 뒤 이메일 확인됨으로 표시")
+    sv.add_argument("email")
+    sv.set_defaults(fn=cmd_verify_email)
+    sl = sub.add_parser("leads", help="예전 도입 문의 보기/내보내기(지금은 개선사항 요청으로 바뀜, 운영자 화면 #/admin/feedback)")
     sl.add_argument("--csv", help="CSV 파일로 저장")
     sl.set_defaults(fn=cmd_leads)
     sb = sub.add_parser("backup", help="DB 백업(최근 14개 보관)")

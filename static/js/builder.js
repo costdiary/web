@@ -148,7 +148,7 @@ const spoonText = (tbsp) => {
 };
 
 export async function render(box) {
-  const [ingRes, prepRes] = await Promise.all([api('/api/ingredients'), api('/api/preps').catch(() => ({ items: [] }))]);
+  const [ingRes, prepRes, menuRes] = await Promise.all([api('/api/ingredients'), api('/api/preps').catch(() => ({ items: [] })), api('/api/menus').catch(() => ({ items: [1] }))]);
   const ings = ingRes.items;
   const preps = prepRes.items; // 양념장·육수처럼 한 통 만들어 두는 것(프렙 레시피)
   const ingById = new Map(ings.map((i) => [i.id, i]));
@@ -333,18 +333,33 @@ export async function render(box) {
     h('div', { class: 'mb-grid' }, findPanel, bowlPanel, adjustPanel), hand);
   box.append(stage, sticky);
 
-  /* 3D 뚝배기: 되는 기기에서만 켭니다. 안 되면 지금의 그림 그릇이 그대로 남습니다. */
-  let gl = null; const glHave = new Map(); let glAt = null;
-  if (webglOK() && !/[?&]flat\b/.test(location.hash)) {
-    const glBox = h('div', { class: 'mb-gl', 'aria-hidden': 'true' });
-    bowl3d.prepend(glBox);
-    import('./bowl3d.js?v=4').then((m) => {
+  /* 3D 뚝배기 예시: 첫 메뉴를 만들 때 딱 한 번, 김치찌개로 그릇이 채워지는 모습을 보여 줍니다.
+     다른 메뉴를 고르거나 '기본 화면으로'를 누르면 사라지고, 다음부터는 가벼운 기본 그릇만 나옵니다.
+     (주소 끝에 ?demo 를 붙이면 다시 볼 수 있어요.) */
+  const SEEN = 'mb.demo3d.seen';
+  const seen = () => { try { return localStorage.getItem(SEEN) === '1'; } catch { return true; } };
+  const forced = /[?&]demo\b/.test(location.hash);
+  let gl = null; let glBox = null; let demoBar = null; let demoId = null; const glHave = new Map(); let glAt = null;
+  function endDemo() {
+    if (gl) gl.dispose(); gl = null; glBox?.remove(); demoBar?.remove(); demoId = null;
+    bowl3d.classList.remove('gl'); glHave.clear(); paintBowl();
+  }
+  if (webglOK() && (forced || (!menuRes.items.length && !seen()))) {
+    try { localStorage.setItem(SEEN, '1'); } catch { /* 사생활 보호 모드 */ }
+    glBox = h('div', { class: 'mb-gl', 'aria-hidden': 'true' });
+    demoBar = h('p', { class: 'mb-demo' }, h('span', null, '처음 한 번만 보여 드리는 예시예요. 김치찌개로 그릇을 채워 볼게요.'),
+      h('button', { class: 'btn sm ghost', type: 'button', onclick: endDemo }, '기본 화면으로'));
+    bowl3d.prepend(glBox); bowl3d.before(demoBar);
+    import('./bowl3d.js?v=4').then(async (m) => {
       if (!glBox.isConnected) return;
       gl = m.createBowl3D(glBox, { soup: '#c9a36a' });
       window.__bowl = gl; // 캡처·점검용
       bowl3d.classList.add('gl');
       glHave.clear(); paintBowl();
-    }).catch(() => glBox.remove());
+      const res = await api(`/api/recipe/search?q=${encodeURIComponent('김치찌개')}`);
+      const it = (res.items || []).find((x) => x.name === '김치찌개') || (res.items || [])[0];
+      if (it && gl && !lines.length) { demoId = it.id; q.value = '김치찌개'; setTimeout(() => gl && loadTemplate(it), 700); }
+    }).catch(() => endDemo());
   }
   const glFillOf = () => {
     const brothy = soupOf(picked?.name || menuName.value) !== '#e8dcc4' || lines.some((l) => LADLE.test(l.name) || /^물$/.test(l.name));
@@ -370,6 +385,7 @@ export async function render(box) {
   const rangeOf = (ln) => [Math.min(ln.low, ln.qty), Math.max(ln.high, ln.qty)];
 
   async function loadTemplate(it) {
+    if (gl && demoId != null && it.id !== demoId) endDemo(); // 예시가 끝나고 내 메뉴 만들기로
     try {
       const t = await api(`/api/recipe/template?id=${encodeURIComponent(it.id)}`);
       const prev = picked;

@@ -94,6 +94,20 @@ const SOUPS = [
   [/설렁|곰탕|사골|칼국수|국수|우동|냉면|쌀국수|국밥|북엇|무국|미역|갈비탕|순대국|어묵|계란찜/, '#d9c39a'],
   [/스파게티|토마토/, '#b23a24'], [/까르보|크림/, '#efe2c4'],
 ];
+/* 3D 그릇(bowl3d.js)에서 재료 이름 → 모델. 없는 재료는 재료 색 덩어리로. */
+const GL_KIND = [
+  [/김치/, 'kimchi'], [/삼겹|앞다리|목살|뒷다리|돼지|제육/, 'pork'], [/소고기|양지|차돌|우삼겹|불고기|등심/, 'slice', { color: '#6e3a2a' }],
+  [/두부/, 'tofu'], [/양파/, 'onion'], [/대파|쪽파|실파|^파$|^파 |송송/, 'scallion'], [/청양|풋고추|홍고추|고추$|고추 /, 'chili'],
+  [/마늘/, 'garlic'], [/팽이|콩나물|숙주/, 'strand', { head: true }], [/버섯/, 'mushroom'],
+  [/면|국수|라면|사리|당면|우동/, 'strand', { wavy: true, thick: 0.012, color: '#f1dfa8' }],
+  [/배추|양배추|우거지|깻잎|시금치|부추|쑥갓/, 'slice', { color: '#8fb24a' }],
+  [/닭/, 'cube', { color: '#e9c9a0' }], [/어묵/, 'cube', { color: '#d9a56a' }], [/떡/, 'cube', { color: '#f4efe4' }],
+  [/감자/, 'cube', { color: '#ecd9a6' }], [/애호박|호박/, 'cube', { color: '#cfe0a0' }], [/^무$|^무 /, 'cube', { color: '#f1ead6' }],
+  [/당근/, 'cube', { color: '#ec8a32' }], [/햄|스팸|소시지|비엔나/, 'cube', { color: '#e49a8a' }], [/계란|달걀/, 'cube', { color: '#f7d35a' }],
+  [/오징어|새우|조개|바지락|홍합/, 'cube', { color: '#f0d6c4' }],
+];
+const glKindOf = (name) => { const hit = GL_KIND.find(([re]) => re.test(name)); return hit ? [hit[1], hit[2] || {}] : ['cube', { color: toneOf(name)[0] }]; };
+const webglOK = () => { try { const c = document.createElement('canvas'); return !!(window.WebGL2RenderingContext && c.getContext('webgl2')); } catch { return false; } };
 const soupOf = (name) => (SOUPS.find(([re]) => re.test(name || '')) || [null, '#e8dcc4'])[1];
 
 /* 양념은 꾹 눌러 붓지 않고 숟가락으로 넣습니다. 한 번 누르면 1작은술(=1/3큰술), 누르고 있으면 한 숟갈씩 이어서.
@@ -318,6 +332,25 @@ export async function render(box) {
     stepper,
     h('div', { class: 'mb-grid' }, findPanel, bowlPanel, adjustPanel), hand);
   box.append(stage, sticky);
+
+  /* 3D 뚝배기: 되는 기기에서만 켭니다. 안 되면 지금의 그림 그릇이 그대로 남습니다. */
+  let gl = null; const glHave = new Map(); let glAt = null;
+  if (webglOK() && !/[?&]flat\b/.test(location.hash)) {
+    const glBox = h('div', { class: 'mb-gl', 'aria-hidden': 'true' });
+    bowl3d.prepend(glBox);
+    import('./bowl3d.js?v=4').then((m) => {
+      if (!glBox.isConnected) return;
+      gl = m.createBowl3D(glBox, { soup: '#c9a36a' });
+      window.__bowl = gl; // 캡처·점검용
+      bowl3d.classList.add('gl');
+      glHave.clear(); paintBowl();
+    }).catch(() => glBox.remove());
+  }
+  const glFillOf = () => {
+    const brothy = soupOf(picked?.name || menuName.value) !== '#e8dcc4' || lines.some((l) => LADLE.test(l.name) || /^물$/.test(l.name));
+    const n = [...glHave.values()].reduce((a, b) => a + b, 0);
+    return brothy ? Math.min(0.92, 0.3 + n * 0.012) : 0;
+  };
   const setStep = (n) => steps.forEach((el, i) => { el.classList.toggle('done', i < n); el.classList.toggle('now', i === n); });
 
   /* ---------------- 재료 한 줄 ---------------- */
@@ -379,6 +412,7 @@ export async function render(box) {
 
   function paintBowl() {
     bowl3d.style.setProperty('--soup', soupOf(picked?.name || menuName.value));
+    if (gl) { const sc = soupOf(picked?.name || menuName.value); gl.setSoup(sc === '#e8dcc4' ? '#c9a36a' : sc === '#a5321f' ? '#bf4a14' : sc); }
     bowl3d.classList.toggle('full', lines.length > 0);
     if (!lines.length) {
       scatter.replaceChildren();
@@ -432,6 +466,7 @@ export async function render(box) {
     return 0;
   }
   function paintPieces(only) {
+    if (gl) { paintGL(only); return; }
     const todo = only ? [only] : lines;
     if (!only) for (const el of [...scatter.children]) if (!lines.some((l) => String(l.key) === el.dataset.key)) el.remove();
     for (const ln of todo) {
@@ -449,6 +484,27 @@ export async function render(box) {
         scatter.append(el);
       }
     }
+  }
+
+  /* 3D: 재료마다 조각 수를 맞춥니다. 처음 담는 재료는 줄줄이 시차를 두고 떨어집니다. */
+  function paintGL(only) {
+    for (const key of [...glHave.keys()]) if (!lines.some((l) => l.key === key)) { gl.remove(key); glHave.delete(key); }
+    let delay = 0;
+    for (const ln of only ? [only] : lines) {
+      const want = pieceCount(ln); const have = glHave.get(ln.key);
+      const m = modeOf(ln); const at = glAt ? [...glAt] : null;
+      if (have === undefined && !want) { // 양념·액체: 처음 한 번 뿌리거나 붓기
+        if (m.kind === 'spoon') gl.sprinkle(toneOf(ln.name)[0], 50, { at });
+        else gl.pour(toneOf(ln.name)[0], 0.5, { at });
+      }
+      if (want > (have || 0)) {
+        const [kind, o] = glKindOf(ln.name);
+        gl.drop(kind, want - (have || 0), { ...o, tag: ln.key, at, delay, quiet: delay > 1.5 });
+        if (have === undefined) delay += 0.55;
+      } else if (want < (have || 0)) gl.remove(ln.key, have - want);
+      glHave.set(ln.key, want);
+    }
+    gl.setFill(glFillOf());
   }
 
   function flashRow(row) {
@@ -704,6 +760,7 @@ export async function render(box) {
     if (!ln || pour) return;
     const now = performance.now();
     pour = { ln, t0: now, last: now, acc: ln.qty, px, py, nextDrop: 0, nextTick: 0, raf: 0 };
+    glAt = [px / bowl3d.clientWidth, py / bowl3d.clientHeight];
     bowl3d.classList.add('pouring');
     hand.classList.add('pour');
     pour.raf = requestAnimationFrame(pourFrame);
@@ -740,6 +797,7 @@ export async function render(box) {
   function stopPour() {
     if (!pour) return;
     cancelAnimationFrame(pour.raf);
+    glAt = null;
     const { ln, swap } = pour;
     const quick = performance.now() - pour.t0 < 250;
     const was = pour;
@@ -759,6 +817,12 @@ export async function render(box) {
   }
   /* 떨어지는 알갱이: 손 위치에서 그릇으로 */
   function drop(ln, px, py, how = 'chunk') {
+    if (gl) {
+      const at = [px / bowl3d.clientWidth, py / bowl3d.clientHeight];
+      if (how === 'fine') { if (LIQUID.test(ln.name) || ln.kind === 'ml') gl.pour(toneOf(ln.name)[0], 0.08, { at }); else gl.sprinkle(toneOf(ln.name)[0], 6, { at }); }
+      else if (how === 'splash' || how === 'stream') gl.pour(toneOf(ln.name)[0], 0.06, { at });
+      return;
+    }
     if (REDUCED) return;
     const pic = how === 'chunk' ? pieceOf(ln.name) : null;
     const kind = how === 'fine' ? (LIQUID.test(ln.name) || ln.kind === 'ml' ? ' drip' : ' dust')
@@ -786,6 +850,7 @@ export async function render(box) {
     if (!pour) return;
     const r = bowl3d.getBoundingClientRect();
     pour.px = e.clientX - r.left; pour.py = e.clientY - r.top;
+    glAt = [pour.px / r.width, pour.py / r.height];
   });
   for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) bowl3d.addEventListener(ev, stopPour);
   bowl3d.addEventListener('contextmenu', (e) => { if (held != null) e.preventDefault(); });

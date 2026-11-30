@@ -14,9 +14,9 @@ import secrets
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from .db import get_db, now_iso, transaction
-from . import auth, mail_guard, security, visits
+from . import affiliate, auth, mail_guard, security, visits
 from .deps import current_admin
-from .schemas import FeedbackUpdateIn
+from .schemas import AffiliateLinkIn, FeedbackUpdateIn
 
 router = APIRouter(prefix="/api/admin")
 
@@ -228,3 +228,49 @@ def browse_table(name: str, q: str = "", limit: int = 50, offset: int = 0,
 
     return {"name": name, "columns": cols, "total": total,
             "rows": [[cell(c, r[c]) for c in cols] for r in rows]}
+
+
+# ---------------------------------------------------------------- 쿠팡 파트너스 링크(#/admin/coupang)
+# 품목 이름 하나에 링크 하나. 사장님 식자재 이름에 품목 이름이 들어 있고 단가가 올랐을 때만 식자재 화면에 뜬다(affiliate.py).
+
+@router.get("/coupang-links")
+def list_coupang_links(admin: dict = Depends(current_admin), db=Depends(get_db)):
+    rows = db.execute("SELECT id, keyword, url, clicks, created_at, updated_at FROM affiliate_links ORDER BY keyword").fetchall()
+    return {"items": [dict(r) for r in rows], "disclosure": affiliate.DISCLOSURE}
+
+
+def _check_link(body: AffiliateLinkIn) -> tuple[str, str]:
+    keyword, url = body.keyword.strip(), body.url.strip()
+    if not affiliate.norm(keyword):
+        raise HTTPException(400, "품목 이름을 넣어 주세요.")
+    if not affiliate.valid_url(url):
+        raise HTTPException(400, "쿠팡 파트너스에서 만든 https://link.coupang.com/… 링크만 넣을 수 있어요.")
+    return keyword, url
+
+
+@router.post("/coupang-links")
+def add_coupang_link(body: AffiliateLinkIn, admin: dict = Depends(current_admin), db=Depends(get_db)):
+    keyword, url = _check_link(body)
+    if db.execute("SELECT 1 FROM affiliate_links WHERE keyword = ?", (keyword,)).fetchone():
+        raise HTTPException(409, "이미 있는 품목 이름이에요. 목록에서 링크를 바꿔 주세요.")
+    cur = db.execute("INSERT INTO affiliate_links(keyword, url, created_at) VALUES (?, ?, ?)", (keyword, url, now_iso()))
+    return dict(db.execute("SELECT id, keyword, url, clicks, created_at, updated_at FROM affiliate_links WHERE id = ?",
+                           (cur.lastrowid,)).fetchone())
+
+
+@router.put("/coupang-links/{lid}")
+def update_coupang_link(lid: int, body: AffiliateLinkIn, admin: dict = Depends(current_admin), db=Depends(get_db)):
+    keyword, url = _check_link(body)
+    if not db.execute("SELECT 1 FROM affiliate_links WHERE id = ?", (lid,)).fetchone():
+        raise HTTPException(404, "링크를 찾지 못했습니다.")
+    if db.execute("SELECT 1 FROM affiliate_links WHERE keyword = ? AND id <> ?", (keyword, lid)).fetchone():
+        raise HTTPException(409, "이미 있는 품목 이름이에요.")
+    db.execute("UPDATE affiliate_links SET keyword = ?, url = ?, updated_at = ? WHERE id = ?", (keyword, url, now_iso(), lid))
+    return dict(db.execute("SELECT id, keyword, url, clicks, created_at, updated_at FROM affiliate_links WHERE id = ?",
+                           (lid,)).fetchone())
+
+
+@router.delete("/coupang-links/{lid}")
+def delete_coupang_link(lid: int, admin: dict = Depends(current_admin), db=Depends(get_db)):
+    db.execute("DELETE FROM affiliate_links WHERE id = ?", (lid,))
+    return {"ok": True}

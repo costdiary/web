@@ -442,3 +442,8 @@ class IdentityMockIn(Base):
 class IdentityCompleteIn(Base):
     verification_id: str = Field(min_length=1, max_length=80)
     mock: IdentityMockIn | None = None  # 키가 없는 테스트 모드에서만 쓰인다(MockIdentityProvider)
+
+
+class AffiliateLinkIn(BaseModel):
+    keyword: str = Field(min_length=1, max_length=40)
+    url: str = Field(min_length=1, max_length=500)

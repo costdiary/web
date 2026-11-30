@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
 
-from . import auth, channels, config, costing, market, notifications, ocr, security, seed, services, units
+from . import affiliate, auth, channels, config, costing, market, notifications, ocr, security, seed, services, units
 from .db import ISO, get_db, is_new, new_first, now_iso, transaction
 from .deps import current_user, writable_user
 from .routes_sales import _summary as _sales_summary
@@ -114,7 +114,9 @@ def list_ingredients(user: dict = Depends(current_user), db=Depends(get_db)):
     chg = services.price_changes(db, uid)
     used = services.used_counts(db, uid)
     rows = db.execute("SELECT * FROM ingredients WHERE user_id = ? ORDER BY name", (uid,)).fetchall()
-    return {"items": new_first([ing_view(r, chg.get(r["id"]), used.get(r["id"], 0)) for r in rows])}
+    items = new_first([ing_view(r, chg.get(r["id"]), used.get(r["id"], 0)) for r in rows])
+    affiliate.attach(db, items)  # 단가가 오른 식자재에만, 운영자가 넣어 둔 쿠팡 링크가 맞을 때만
+    return {"items": items}
 
 
 @router.post("/ingredients")
@@ -162,6 +164,7 @@ def _ing_detail(db, uid: int, iid: int) -> dict:
     ).fetchall()
     return {
         "item": item,
+        "coupang": affiliate.for_item(db, item),
         "history": [
             {
                 "id": h["id"],

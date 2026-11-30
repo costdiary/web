@@ -250,7 +250,7 @@ export async function renderStats(box) {
 
 
 /* 운영자 화면 위쪽의 묶음 이동 */
-const ADMIN_TABS = [['#/admin/stats', '운영 현황'], ['#/admin/feedback', '개선 요청'], ['#/admin/users', '사장님 계정'], ['#/admin/db', 'DB 보기'], ['#/admin/ocr', 'OCR 로그']];
+const ADMIN_TABS = [['#/admin/stats', '운영 현황'], ['#/admin/feedback', '개선 요청'], ['#/admin/users', '사장님 계정'], ['#/admin/db', 'DB 보기'], ['#/admin/ocr', 'OCR 로그'], ['#/admin/coupang', '쿠팡 링크']];
 function adminNav(cur) {
   return h('nav', { class: 'seg ad-nav', 'aria-label': '운영자 화면' }, ADMIN_TABS.map(([href, label]) =>
     h('a', { class: `btn sm${href === cur ? '' : ' ghost'}`, href, 'aria-current': href === cur ? 'page' : null }, label)));
@@ -475,5 +475,64 @@ export async function renderTable(box, name) {
   q.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => { offset = 0; load(); }, 250); });
   prev.addEventListener('click', () => { offset = Math.max(0, offset - LIMIT); load(); });
   next.addEventListener('click', () => { offset += LIMIT; load(); });
+  load();
+}
+
+/* ---------------------------------------------------------------- 쿠팡 파트너스 링크(#/admin/coupang)
+   품목 이름 하나에 쿠팡 파트너스에서 만든 링크 하나. 사장님 식자재 이름에 품목 이름이 들어 있고 단가가 올랐을 때만
+   식자재 화면에 "쿠팡에서 가격 보기"가 뜬다. 여기 아무것도 없으면 사장님 화면에도 아무것도 안 보인다. */
+
+function cpRow(item, reload) {
+  const kw = h('input', { class: 'input', maxLength: 40, value: item.keyword, 'aria-label': '품목 이름' });
+  const url = h('input', { class: 'input', maxLength: 500, value: item.url, 'aria-label': '쿠팡 파트너스 링크', inputmode: 'url' });
+  async function save() {
+    try {
+      await api(`/api/admin/coupang-links/${item.id}`, { method: 'PUT', body: { keyword: kw.value, url: url.value } });
+      toast('저장했어요.');
+      reload();
+    } catch (e) { toast(errMsg(e), 'err'); }
+  }
+  async function del() {
+    try { await api(`/api/admin/coupang-links/${item.id}`, { method: 'DELETE' }); toast('지웠어요.'); reload(); } catch (e) { toast(errMsg(e), 'err'); }
+  }
+  return h('li', { class: 'ad-cp' },
+    h('div', { class: 'ad-cp-in' }, kw, url),
+    h('div', { class: 'btn-row' },
+      h('span', { class: 'small' }, '누른 횟수 ', h('b', null, nf.format(item.clicks))),
+      h('button', { class: 'btn ghost sm', type: 'button', onclick: save }, '저장'),
+      h('button', { class: 'btn ghost sm', type: 'button', onclick: del }, '삭제')));
+}
+
+export async function renderCoupang(box) {
+  box.append(adminNav('#/admin/coupang'), h('div', { class: 'page-h' }, h('h1', null, '쿠팡 링크')));
+  box.append(h('p', { class: 'hint' },
+    '쿠팡 파트너스에서 품목 검색 결과(예: "양파 10kg")로 링크를 만들어 여기에 품목 이름과 함께 넣어 주세요. ',
+    '사장님 식자재 이름에 품목 이름이 들어 있고 그 식자재 단가가 올랐을 때만 식자재 화면에 "쿠팡에서 가격 보기"와 고지 문구가 떠요. ',
+    '여기에 하나도 없으면 사장님 화면에는 아무것도 안 보여요.'));
+  const kw = h('input', { class: 'input', maxLength: 40, placeholder: '품목 이름 (예: 양파)', 'aria-label': '새 품목 이름' });
+  const url = h('input', { class: 'input', maxLength: 500, placeholder: 'https://link.coupang.com/a/…', 'aria-label': '새 쿠팡 파트너스 링크', inputmode: 'url' });
+  const list = h('ul', { class: 'rows' });
+  async function load() {
+    let r;
+    try { r = await api('/api/admin/coupang-links'); } catch (e) {
+      list.replaceChildren(h('li', null, emptyBlock({ title: '불러오지 못했습니다', text: errMsg(e) }))); return;
+    }
+    list.replaceChildren(...(r.items.length ? r.items.map((it) => cpRow(it, load))
+      : [h('li', null, emptyBlock({ title: '아직 넣은 링크가 없어요', text: '지금은 사장님 화면에 쿠팡 링크가 하나도 보이지 않아요.' }))]));
+  }
+  async function add() {
+    try {
+      await api('/api/admin/coupang-links', { method: 'POST', body: { keyword: kw.value, url: url.value } });
+      kw.value = ''; url.value = '';
+      toast('넣었어요.');
+      load();
+    } catch (e) { toast(errMsg(e), 'err'); }
+  }
+  box.append(
+    h('section', { class: 'sheet' },
+      h('div', { class: 'sheet-h' }, h('h2', null, '새 링크')),
+      h('div', { class: 'ad-cp-in', style: 'margin-bottom:10px' }, kw, url),
+      h('button', { class: 'btn sm', type: 'button', onclick: add }, '넣기')),
+    h('section', { class: 'sheet' }, h('div', { class: 'sheet-h' }, h('h2', null, '넣어 둔 링크')), list));
   load();
 }

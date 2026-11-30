@@ -94,6 +94,7 @@ function getRoutes() {
     { re: /^#\/admin\/users\/(\d+)\/?$/, tab: '#/admin/users', title: '계정 상세', run: (box, m) => admin.renderUser(box, Number(m[1])) },
     { re: /^#\/admin\/db\/?$/, tab: '#/admin/db', title: 'DB 보기', run: (box) => admin.renderTables(box) },
     { re: /^#\/admin\/db\/([a-z_0-9]+)\/?$/, tab: '#/admin/db', title: 'DB 보기', run: (box, m) => admin.renderTable(box, m[1]) },
+    { re: /^#\/admin\/coupang\/?$/, tab: '#/admin/coupang', title: '쿠팡 링크', run: (box) => admin.renderCoupang(box) },
     { re: /^#\/admin\/ocr\/?$/, tab: '#/admin/ocr', title: 'OCR 인식 로그', run: (box) => admin.renderOcrLogs(box) },
     { re: /^#\/admin\/ocr\/(\d+)\/?$/, tab: '#/admin/ocr', title: 'OCR 인식 로그', run: (box, m) => admin.renderOcrLog(box, Number(m[1])) },
   ];

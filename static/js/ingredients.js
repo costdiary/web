@@ -44,6 +44,7 @@ export async function render(box) {
   let mode = 'all';
   const list = h('ul', { class: 'rows' });
   const info = h('p', { class: 'small muted', style: 'padding:14px 0 4px', hidden: true }, '조건에 맞는 식자재가 없습니다.');
+  const cpBar = h('div', { class: 'cp-box', hidden: true });
   const rising = items.filter((i) => (i.change_pct ?? 0) > 0).length;
   const stale = items.filter((i) => i.display_price != null && (daysSince(i.price_checked_at) ?? 0) >= STALE_DAYS).length;
   const unpriced = items.filter((i) => i.display_price == null).length;
@@ -60,6 +61,12 @@ export async function render(box) {
     });
     list.replaceChildren(...shown.map(row));
     info.hidden = shown.length > 0;
+    const cps = mode === 'up' ? shown.filter((i) => i.coupang) : [];
+    cpBar.hidden = !cps.length;
+    cpBar.replaceChildren(...(cps.length ? [
+      h('p', { class: 'small' }, '오른 식자재, 쿠팡 가격도 같이 보세요: ',
+        ...cps.flatMap((i, k) => [k ? ' · ' : null, coupangLink(i.coupang, i.name)])),
+      h('p', { class: 'xs muted' }, CP_NOTE)] : []));
     chips.replaceChildren(...chipDefs.map(([k, label]) => h('button', {
       class: 'chip', type: 'button', 'aria-pressed': String(mode === k), onclick: () => { mode = k; paint(); },
     }, label)));
@@ -70,9 +77,19 @@ export async function render(box) {
 
   box.append(h('section', { class: 'sheet' },
     h('div', { class: 'search' }, icon('search', 18), search),
-    chips, list, info,
+    chips, cpBar, list, info,
     h('div', { style: 'margin-top:14px' }, h('a', { class: 'btn ghost sm', href: '/api/export/ingredients.csv', download: '' }, icon('download', 18), '엑셀(CSV)로 내려받기'),
       ' ', h('a', { class: 'btn ghost sm', href: '#/import' }, '다른 앱·엑셀에서 가져오기'))));
+}
+
+/* 쿠팡 파트너스 링크(운영자가 넣어 둔 품목만, 단가가 오른 식자재에만 서버가 붙여 준다). 고지 문구는 링크 바로 옆에 둔다.
+   아직 쿠팡 가격을 받아오지 않으므로 "더 싸다" 같은 비교 문구는 쓰지 않는다. */
+const CP_NOTE = '쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.';
+function coupangLink(cp, label) {
+  return h('a', { class: 'cp-link', href: `/go/coupang/${cp.id}`, target: '_blank', rel: 'sponsored noopener' }, label || `쿠팡에서 '${cp.keyword}' 가격 보기`, icon('external', 14));
+}
+function coupangBox(cp) {
+  return h('div', { class: 'cp-box' }, coupangLink(cp), h('p', { class: 'xs muted' }, CP_NOTE));
 }
 
 /* 추가·수정 대화상자. id가 null이면 새 식자재. 저장·삭제하면 onChange를 부릅니다. */
@@ -219,6 +236,7 @@ export async function openIngredientEditor(id, onChange, preset = {}) {
     form.append(
       h('div', { class: 'h-sec' }, '가격 이력'),
       histBox,
+      detail.coupang ? coupangBox(detail.coupang) : null,
       h('div', { class: 'h-sec' }, '쓰고 있는 메뉴'),
       detail.used_in.length
         ? h('ul', { class: 'hist' }, detail.used_in.map((m) => h('li', null,

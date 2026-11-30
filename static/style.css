@@ -2535,3 +2535,14 @@ a.id-term-name:hover { text-decoration: underline; }
 .find-item:disabled { opacity: .6; cursor: default; }
 .find-note { margin-top: 10px; padding: 10px 12px; border-left: 4px solid var(--blue); border-radius: 0 var(--r) var(--r) 0; background: var(--blue-soft); font-size: 0.875rem; }
 .find-note a { font-weight: 700; }
+
+/* 쿠팡 파트너스 링크: 단가가 오른 식자재에만, 고지 문구와 함께. 광고처럼 튀지 않게 작은 글자 링크로 둔다. */
+.cp-box { margin: 10px 0; padding: 10px 12px; border: 1px solid var(--rule); border-radius: var(--r); }
+.cp-box[hidden] { display: none; }
+.cp-box p { margin: 0; }
+.cp-box p + p { margin-top: 4px; }
+.cp-link { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
+.ad-cp { display: grid; gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--rule); }
+.ad-cp .btn-row { align-items: center; }
+.ad-cp-in { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 8px; }
+@media (max-width: 560px) { .ad-cp-in { grid-template-columns: 1fr; } }

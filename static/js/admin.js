@@ -153,15 +153,17 @@ function dayTable(series, since) {
     wrap.replaceChildren(h('table', { class: 'tbl ad-day-tbl' },
       h('thead', null, h('tr', null,
         h('th', { scope: 'col' }, '날짜'),
-        h('th', { scope: 'col', class: 'num' }, '순 방문자'),
+        h('th', { scope: 'col', class: 'num' }, '방문자'),
+        h('th', { scope: 'col', class: 'num' }, '다시 온'),
         h('th', { scope: 'col', class: 'num' }, '로그인'),
-        h('th', { scope: 'col', class: 'num' }, '화면 열림'),
+        h('th', { scope: 'col', class: 'num' }, '열림'),
         h('th', { scope: 'col', class: 'num' }, '가입'))),
       h('tbody', null, shown.map((d) => {
         const wd = WEEKDAY[new Date(`${d.day}T12:00:00Z`).getUTCDay()];
         return h('tr', null,
           h('td', null, `${md(d.day)} (${wd})`),
           h('td', { class: 'num' }, h('b', null, nf.format(d.visitors))),
+          h('td', { class: 'num' }, d.returning == null ? '–' : nf.format(d.returning)),
           h('td', { class: 'num' }, nf.format(d.member_visitors)),
           h('td', { class: 'num' }, nf.format(d.views)),
           h('td', { class: 'num' }, nf.format(d.signups)));
@@ -175,8 +177,23 @@ function dayTable(series, since) {
     rows.length ? wrap : h('p', { class: 'muted' }, '아직 기록이 없어요.'),
     rows.length ? more : null,
     h('p', { class: 'hint', style: 'margin-top:10px' },
-      '순 방문자: 그날 한 번이라도 들어온 사람 수(같은 사람이 여러 번 열어도 1명). 화면 열림: 들어온 횟수 전부. ',
-      '여러 날에 걸쳐 같은 사람인지는 개인정보를 남기지 않으려고 따로 기억하지 않아요.'));
+      '방문자: 그날 한 번이라도 들어온 사람 수(같은 사람이 여러 번 열어도 1명). ',
+      '다시 온: 그중 최근 30일 안에 전에도 왔던 사람. 열림: 화면을 연 횟수 전부.'));
+}
+
+/* 여러 날에 걸쳐 같은 사람은 한 번만 센 '실제 방문자'. 기록은 31일만 남으니 30일까지만. */
+function peopleTile(days, v) {
+  const p = days <= 7 ? v.people_7 : v.people_30;
+  const label = `최근 ${p ? p.days : Math.min(days, 30)}일 실제 방문자`;
+  if (!p || !v.people_since) return tile(label, 0, '명', '이 버전을 올린 날부터 세요');
+  const since = v.people_since.replace(/-/g, '.');
+  const sub = [
+    `이틀 이상 온 사람 ${nf.format(p.returning)}명`,
+    `하루씩 더하면 ${nf.format(p.days === 7 ? v.week : v.period30)}명`,
+    days > 30 ? '30일까지만 셀 수 있어요' : null,
+    `${since}부터`,
+  ].filter(Boolean).join(' · ');
+  return tile(label, p.people, '명', sub);
 }
 
 export async function renderStats(box) {
@@ -196,7 +213,6 @@ export async function renderStats(box) {
     const { signups: sg, visits: v } = s;
     const methods = Object.entries(sg.by_method).sort((a, b) => b[1] - a[1])
       .map(([k, n]) => `${METHOD_LABEL[k] || k} ${n}`).join(' · ');
-    const conv = v.period ? `방문자 100명 중 ${(sg.period / v.period * 100).toFixed(1)}명 가입` : '';
     body.replaceChildren(...[
       s.feedback_new ? h('a', { class: 'sheet ad-fb-alert', href: '#/admin/feedback' },
         icon('chat', 20), h('span', null, h('b', null, `새 개선사항 요청 ${nf.format(s.feedback_new)}건`), '이 들어와 있어요.'), icon('chevron', 18)) : null,
@@ -205,13 +221,15 @@ export async function renderStats(box) {
           tile('전체 가입자', sg.total, '명', `오늘 +${sg.today} · 7일 +${sg.week}`),
           tile(`최근 ${s.days}일 가입`, sg.period, '명', methods || '아직 없음'),
           tile('오늘 순 방문자', v.today, '명', `화면 열림 ${nf.format(v.today_views)}회`),
-          tile(`최근 ${s.days}일 방문자`, v.period, '명', [`하루 순 방문자를 더한 값`, `7일 ${nf.format(v.week)}명`, conv].filter(Boolean).join(' · ')),
+          peopleTile(s.days, v),
           s.mail ? tile('최근 24시간 보낸 메일', s.mail.day, '통', `한도 ${nf.format(s.mail.day_limit)}통 · 가입 인증은 ${nf.format(s.mail.signup_cap)}통까지`) : null),
         h('p', { class: 'hint', style: 'margin-top:12px' },
           v.tracking_since
             ? `방문자는 ${v.tracking_since.replace(/-/g, '.')}부터 세고 있어요. 그 전 날짜는 0으로 보입니다. `
             : '방문자 세기는 이 버전을 올린 뒤부터 시작돼요. 아직 기록이 없습니다. ',
-          '같은 날 같은 사람은 한 명으로 세고, 검색엔진·AI 로봇은 빼요. 쿠키나 외부 분석 도구는 쓰지 않아요.')),
+          '같은 날 같은 사람은 한 명으로 세고, 검색엔진·AI 로봇은 빼요. ',
+          '여러 날에 걸친 같은 사람은 IP와 브라우저 정보를 되돌릴 수 없게 섞은 값으로 알아보고, 그 값은 31일 뒤 지워요(IP 원문은 남기지 않음). ',
+          '같은 휴대폰도 와이파이↔LTE처럼 IP가 바뀌면 다른 사람으로 잡혀서 대략적인 숫자예요. 쿠키나 외부 분석 도구는 쓰지 않아요.')),
       funnelBlock(s),
       dayBars('날짜별 순 방문자', s.series, 'visitors', '명'),
       dayTable(s.series, v.tracking_since),

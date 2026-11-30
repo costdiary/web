@@ -123,7 +123,7 @@ function soupTex(base) {
     g.globalAlpha = 0.22; g.strokeStyle = '#ffb35c'; g.lineWidth = 1 + rad * 0.06; g.stroke();
   }
   g.globalAlpha = 1;
-  dots(g, w, w, 2600, ['#6d1205', '#8a1a07', '#5a0e04', '#a3230b', '#4a0b03'], 1.2, 3.6, r);
+  dots(g, w, w, 1800, ['#6d1205', '#8a1a07', '#5a0e04', '#a3230b', '#4a0b03'], 0.8, 2.4, r);
   dots(g, w, w, 120, ['#e9c27a', '#f2d9a6'], 1, 2.2, r); // 깨·마늘 조각
   return tex(c, true, false);
 }
@@ -138,6 +138,13 @@ function flakeTex(seed, base) {
   g.fillStyle = base; g.fillRect(0, 0, 256, 256);
   dots(g, 256, 256, 520, ['#7a1206', '#9b1d08', '#5c0c03', '#b8290d'], 1.2, 3.4, r);
   dots(g, 256, 256, 40, ['#f2dfb0'], 0.8, 1.6, r);
+  return tex(c);
+}
+function bandFlakeTex(seed) {
+  // 떡 옆면에만 고춧가루(잘린 면 쪽 위아래 띠는 비움)
+  const r = rng(seed); const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, 256, 256); g.save(); g.beginPath(); g.rect(0, 256 * 0.19, 256, 256 * 0.62); g.clip();
+  dots(g, 256, 256, 700, ['#7a1206', '#9b1d08', '#5c0c03', '#b8290d'], 0.8, 2.2, r); g.restore();
   return tex(c);
 }
 function contactShadowTex() {
@@ -168,7 +175,8 @@ function mats() {
   MAT.tofu = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.62, clearcoat: 0.3, clearcoatRoughness: 0.4, sheen: 0.6, sheenRoughness: 0.5, sheenColor: C('#fff6e2'), envMapIntensity: 0.5 });
   MAT.scallion = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.3, clearcoat: 0.8, clearcoatRoughness: 0.15, envMapIntensity: 0.7 });
   MAT.onion = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.25, clearcoat: 0.9, clearcoatRoughness: 0.1, sheen: 0.5, sheenColor: C('#fff1d6'), envMapIntensity: 0.7 });
-  MAT.tteok = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.28, clearcoat: 1, clearcoatRoughness: 0.08, sheen: 0.4, sheenColor: C('#fff0e0'), envMapIntensity: 0.9 });
+  MAT.tteok = new THREE.MeshPhysicalMaterial({ vertexColors: true, map: bandFlakeTex(61), roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.1, envMapIntensity: 0.8 });
+  MAT.egg = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.3, clearcoat: 0.9, clearcoatRoughness: 0.12, sheen: 0.4, sheenColor: C('#fff0e0'), envMapIntensity: 0.8 });
   MAT.generic = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.4, clearcoat: 0.7, clearcoatRoughness: 0.2, sheen: 0.3, sheenColor: C('#fff2dc'), envMapIntensity: 0.6 });
   MAT.ok = true; return MAT;
 }
@@ -261,11 +269,12 @@ function cubeGeo(r, o) {
 }
 // 얇게 썬 고기(소고기·차돌): 얇고 구불구불한 갈색 조각, 가장자리 하얀 기름
 function sliceGeo(r, o) {
-  const W = 0.22 + r() * 0.06; const L = 0.16 + r() * 0.05; const ph = r() * 6.28;
+  const W = (o.leaf ? 0.15 : 0.22) + r() * 0.05; const L = (o.leaf ? 0.11 : 0.16) + r() * 0.04; const ph = r() * 6.28;
   const g = new THREE.BoxGeometry(1, 1, 1, 16, 1, 12); const p = g.attributes.position;
   for (let i = 0; i < p.count; i++) { const x = p.getX(i); const y = p.getY(i); const z = p.getZ(i);
     p.setXYZ(i, x * W * (1 + Math.sin(z * 9 + ph) * 0.08), y * 0.014 + Math.sin(x * 11 + ph) * 0.025 + Math.sin(z * 7 + ph) * 0.02, z * L); }
-  g.computeVertexNormals(); const meat = C(o.color || '#7a4632'); const fat = C('#efe0c8'); const n = noise2((r() * 1e6) | 0);
+  g.computeVertexNormals(); const meat = C(o.color || '#7a4632'); const fat = C(o.leaf ? '#f4f2d8' : '#efe0c8'); const n = noise2((r() * 1e6) | 0);
+  if (o.leaf) return setColors(g, (c, x, y, z) => c.copy(meat).lerp(fat, smooth(0.04, 0.0, Math.abs(z - (n(x * 3, 1) - 0.5) * 0.05)) * 0.8).lerp(C('#c8401c'), smooth(0.55, 0.8, n(x * 12 + 4, z * 12)) * 0.7));
   return setColors(g, (c, x, y, z) => c.copy(meat).lerp(fat, smooth(0.55, 0.75, n(x * 14, z * 14)) * 0.9));
 }
 // 콩나물·숙주·면: 구불구불한 가는 줄기
@@ -283,13 +292,26 @@ function mushroomGeo(r, o) {
   return setColors(g, (c, x, y) => c.copy(y > 0.024 ? cap : stem));
 }
 
-// 떡볶이 떡: 끝이 둥근 가래떡 토막, 겉에 빨간 양념이 묻어 윤기
+// 떡볶이 떡: 끝이 평평하게 잘린 가래떡 토막. 옆면은 걸쭉한 양념이 두껍게 묻어 윤기 나고, 잘린 면은 하얀 쌀떡 속살.
 function tteokGeo(r) {
-  const g = new THREE.CapsuleGeometry(0.056 + r() * 0.006, 0.2 + r() * 0.07, 8, 20); g.rotateZ(Math.PI / 2);
-  const p = g.attributes.position; const bend = (r() - 0.5) * 0.5;
-  for (let i = 0; i < p.count; i++) { const x = p.getX(i); p.setY(i, p.getY(i) + x * x * bend); }
-  g.computeVertexNormals(); const n = noise2((r() * 1e6) | 0); const rice = C('#f4e6cf'); const sauce = C('#d2461c'); const deep = C('#9a2410');
-  return setColors(g, (c, x, y, z) => { const k = n(x * 18 + 3, (y + z) * 18); c.copy(sauce).lerp(deep, smooth(0.6, 0.9, k) * 0.6).lerp(rice, smooth(0.42, 0.22, k) * 0.7); });
+  const rad = 0.056 + r() * 0.006; const len = 0.21 + r() * 0.08; const bev = 0.011; const L2 = len / 2;
+  const prof = [[0, -L2], [rad - bev, -L2], [rad - bev * 0.3, -L2 + bev * 0.3], [rad, -L2 + bev]];
+  for (let i = 1; i < 12; i++) prof.push([rad, -L2 + bev + ((len - 2 * bev) * i) / 12]);
+  prof.push([rad, L2 - bev], [rad - bev * 0.3, L2 - bev * 0.3], [rad - bev, L2], [0, L2]);
+  const g = new THREE.LatheGeometry(prof.map(([a, b]) => new THREE.Vector2(a, b)), 36);
+  const p = g.attributes.position; const n = noise2((r() * 1e6) | 0); const cap = new Uint8Array(p.count); const bend = (r() - 0.5) * 0.35;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i); const y = p.getY(i); const z = p.getZ(i); const rr = Math.hypot(x, z);
+    cap[i] = Math.abs(y) > L2 - bev * 0.6 && rr < rad - bev * 0.5 ? 1 : 0;
+    if (!cap[i] && Math.abs(y) < L2 - bev) { const k = 1 + (n(Math.atan2(z, x) * 3 + 9, y * 30) - 0.5) * 0.09; p.setX(i, x * k); p.setZ(i, z * k); } // 양념 덩어리
+    p.setX(i, p.getX(i) + y * y * bend);
+  }
+  g.rotateZ(Math.PI / 2); g.computeVertexNormals();
+  const rice = C('#f2e8d6'); const riceEdge = C('#e8a27a'); const sauce = C('#c42c12'); const deep = C('#8c180a'); const thin = C('#df6a3e');
+  return setColors(g, (c, x, y, z, i) => {
+    if (cap[i]) { const rr = Math.hypot(y, z) / rad; c.copy(rice).lerp(riceEdge, smooth(0.6, 1, rr) * 0.8); return; }
+    const k = n(x * 26 + 3, Math.atan2(z, y) * 4); c.copy(sauce).lerp(deep, smooth(0.55, 0.85, k) * 0.7).lerp(thin, smooth(0.3, 0.12, k) * 0.6);
+  });
 }
 // 사각 어묵 조각: 얇고 살짝 휜 판, 노릇한 겉면에 양념
 function fishcakeGeo(r) {
@@ -297,16 +319,16 @@ function fishcakeGeo(r) {
   const g = new THREE.BoxGeometry(1, 1, 1, 14, 1, 10); const p = g.attributes.position;
   for (let i = 0; i < p.count; i++) { let x = p.getX(i); const y = p.getY(i); const z = p.getZ(i);
     if (tri) x *= 1 - (z + 0.5) * 0.8;
-    p.setXYZ(i, x * W, y * 0.022 + Math.sin((x + 0.5) * 3.1) * 0.05 * (0.6 + r() * 0) + Math.sin(z * 6 + ph) * 0.01, z * L); }
-  g.computeVertexNormals(); const n = noise2((r() * 1e6) | 0); const gold = C('#e2b072'); const brown = C('#b77a3e'); const sauce = C('#c8361a');
-  return setColors(g, (c, x, y, z) => { const k = n(x * 30, z * 30); c.copy(gold).lerp(brown, smooth(0.55, 0.8, k) * 0.7).lerp(sauce, smooth(0.35, 0.7, n(x * 9 + 7, z * 9)) * 0.75); });
+    p.setXYZ(i, x * W, y * 0.032 + Math.sin((x + 0.5) * 3.1) * 0.07 + Math.sin(z * 6 + ph) * 0.012, z * L); }
+  g.computeVertexNormals(); const n = noise2((r() * 1e6) | 0); const gold = C('#d9a05c'); const brown = C('#a8692e'); const sauce = C('#c0301a');
+  return setColors(g, (c, x, y, z) => { const k = n(x * 30, z * 30); c.copy(gold).lerp(brown, smooth(0.5, 0.8, k) * 0.8).lerp(sauce, smooth(0.3, 0.6, n(x * 9 + 7, z * 9)) * 0.85); });
 }
 // 삶은 달걀: 양념에 물든 통달걀
 function eggGeo(r) {
   const g = new THREE.SphereGeometry(0.075, 32, 20); const p = g.attributes.position;
   for (let i = 0; i < p.count; i++) { const y = p.getY(i); const k = y > 0 ? 1.0 - y * 1.2 : 1; p.setXYZ(i, p.getX(i) * k, y * 1.32, p.getZ(i) * k); }
   g.rotateZ(Math.PI / 2 + (r() - 0.5) * 0.3); g.computeVertexNormals(); const n = noise2((r() * 1e6) | 0);
-  return setColors(g, (c, x, y, z) => c.set('#f6ead6').lerp(C('#e06a3a'), 0.35 + smooth(0.3, 0.8, n(x * 20, z * 20 + y * 20)) * 0.45));
+  return setColors(g, (c, x, y, z) => c.set('#f6ead6').lerp(C('#d2552c'), 0.5 + smooth(0.3, 0.8, n(x * 20, z * 20 + y * 20)) * 0.4));
 }
 // 고추장·된장 한 숟갈: 말랑한 덩어리, 국물에 닿으면 풀어집니다
 function dollopGeo(r, o) {
@@ -330,7 +352,7 @@ const SPECS = {
   mushroom: { size: 0.1,  sub: 0.0, make: (r, o) => new THREE.Mesh(mushroomGeo(r, o), mats().generic), splash: 0.4 },
   tteok:    { size: 0.2,  sub: 0.012, make: (r) => new THREE.Mesh(tteokGeo(r), mats().tteok), splash: 0.8 },
   fishcake: { size: 0.2,  sub: -0.01, make: (r) => new THREE.Mesh(fishcakeGeo(r), mats().generic), splash: 0.6 },
-  egg:      { size: 0.2,  sub: 0.03, make: (r) => new THREE.Mesh(eggGeo(r), mats().tteok), splash: 1.2 },
+  egg:      { size: 0.2,  sub: 0.03, make: (r) => new THREE.Mesh(eggGeo(r), mats().egg), splash: 1.2 },
   dollop:   { size: 0.12, sub: 0.02, melt: true, make: (r, o) => new THREE.Mesh(dollopGeo(r, o), mats().generic), splash: 0.5 },
 };
 
@@ -420,7 +442,7 @@ export function createBowl3D(el, opts = {}) {
   const soupGeo = new THREE.PlaneGeometry(2, 2, SEG, SEG); soupGeo.rotateX(-Math.PI / 2);
   const soupMat = new THREE.MeshPhysicalMaterial({ map: soupTex('#ffffff'), color: opts.soup || '#bf4a14', alphaMap: circleAlpha(), alphaTest: 0.5, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.04,
     envMapIntensity: 0.45, emissive: '#3a0a02', emissiveIntensity: 0.3 });
-  if (PAN) Object.assign(soupMat, { envMapIntensity: 0.12, clearcoat: 0.55, clearcoatRoughness: 0.12, roughness: 0.3, emissiveIntensity: 0.15 });
+  if (PAN) Object.assign(soupMat, { envMapIntensity: 0.28, clearcoat: 1, clearcoatRoughness: 0.05, roughness: 0.32, emissiveIntensity: 0.15 });
   const soup = new THREE.Mesh(soupGeo, soupMat); soup.receiveShadow = true; scene.add(soup);
   if (opts.noSoup) soup.visible = false;
   const sPos = soupGeo.attributes.position; const sBase = sPos.array.slice();
@@ -577,7 +599,7 @@ export function createBowl3D(el, opts = {}) {
   /* 후처리: 심도(국물에 초점) → 빛번짐 → 색·톤 → 비네팅·필름 입자 */
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
-  const bokeh = opts.noDof ? null : new BokehPass(scene, camera, { focus: 4, aperture: 0.0035, maxblur: 0.007 });
+  const bokeh = opts.noDof ? null : new BokehPass(scene, camera, { focus: 4, aperture: PAN ? 0.0012 : 0.0035, maxblur: PAN ? 0.004 : 0.007 });
   if (bokeh) {
     const r0 = bokeh.render.bind(bokeh);
     bokeh.render = (...a) => { for (const s of steam) s.visible = false; r0(...a); for (const s of steam) s.visible = true; };
@@ -690,13 +712,13 @@ export function createBowl3D(el, opts = {}) {
       const d = sp.userData; const u = (T * 0.11 + d.ph) % 1;
       sp.position.set(d.x * (1 + u * 0.5) + Math.sin(T * 0.6 + d.ph * 9) * 0.18 * u, sy + 0.06 + u * 1.5, d.z * (1 - u * 0.3));
       const sc = (0.35 + u * 1.25) * d.sw; sp.scale.set(sc, sc * 1.35, 1); sp.material.rotation = d.rot + T * 0.12;
-      sp.material.opacity = Math.sin(u * Math.PI) ** 1.6 * 0.13 * (0.4 + fillShown) * (reduce ? 0.6 : 1) * (PAN ? 0.55 : 1);
+      sp.material.opacity = Math.sin(u * Math.PI) ** 1.6 * 0.13 * (0.4 + fillShown) * (reduce ? 0.6 : 1) * (PAN ? 0.3 : 1);
     });
 
     // 카메라: 아주 천천히 돌고, 재료가 떨어지면 살짝 다가갑니다
     kick *= Math.exp(-dtReal * 3.2);
     const orbit = reduce ? 0.25 : 0.25 + Math.sin(RT * 0.16) * 0.16; const elev = THREE.MathUtils.degToRad((PAN ? 40 : 30) + (reduce ? 0 : Math.sin(RT * 0.11) * 2));
-    const dist = baseDist * (1 - kick * 0.035);
+    const dist = baseDist * (opts.zoom || 1) * (1 - kick * 0.035);
     camera.position.set(Math.sin(orbit) * Math.cos(elev) * dist, target.y + Math.sin(elev) * dist, Math.cos(orbit) * Math.cos(elev) * dist);
     if (!reduce && kick > 0.01) camera.position.y += Math.sin(RT * 70) * 0.006 * kick;
     camera.lookAt(target);

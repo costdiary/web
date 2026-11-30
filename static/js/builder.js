@@ -96,7 +96,7 @@ const SOUPS = [
 ];
 /* 3D 그릇(bowl3d.js)에서 재료 이름 → 모델. 없는 재료는 재료 색 덩어리로. */
 const GL_KIND = [
-  [/떡볶이\s?떡|가래떡|^떡$/, 'tteok', { per: 4 }], [/어묵/, 'fishcake', { per: 2 }], [/삶은\s?달걀|삶은\s?계란/, 'egg'], [/양배추/, 'slice', { color: '#b9d47a' }],
+  [/떡볶이\s?떡|가래떡|^떡$/, 'tteok', { per: 4 }], [/어묵/, 'fishcake', { per: 3 }], [/삶은\s?달걀|삶은\s?계란/, 'egg'], [/양배추/, 'slice', { color: '#9fc25a', leaf: true }],
   [/김치/, 'kimchi'], [/삼겹|앞다리|목살|뒷다리|돼지|제육/, 'pork'], [/소고기|양지|차돌|우삼겹|불고기|등심/, 'slice', { color: '#6e3a2a' }],
   [/두부/, 'tofu'], [/양파/, 'onion'], [/대파|쪽파|실파|^파$|^파 |송송/, 'scallion'], [/청양|풋고추|홍고추|고추$|고추 /, 'chili'],
   [/마늘/, 'garlic'], [/팽이|콩나물|숙주/, 'strand', { head: true }], [/버섯/, 'mushroom'],
@@ -354,7 +354,7 @@ export async function render(box) {
     bowl3d.prepend(glBox); bowl3d.before(demoBar);
     import('./bowl3d.js?v=4').then(async (m) => {
       if (!glBox.isConnected) return;
-      gl = m.createBowl3D(glBox, { soup: '#a01a08', vessel: 'pan' });
+      gl = m.createBowl3D(glBox, { soup: '#8a1406', vessel: 'pan', zoom: 0.62 });
       window.__bowl = gl; // 캡처·점검용
       bowl3d.classList.add('gl');
       glHave.clear(); paintBowl();
@@ -430,7 +430,7 @@ export async function render(box) {
 
   function paintBowl() {
     bowl3d.style.setProperty('--soup', soupOf(picked?.name || menuName.value));
-    if (gl) { const sc = soupOf(picked?.name || menuName.value); gl.setSoup(sc === '#e8dcc4' ? '#c9a36a' : sc === '#a5321f' ? '#a01a08' : sc); }
+    if (gl) { const sc = soupOf(picked?.name || menuName.value); gl.setSoup(sc === '#e8dcc4' ? '#c9a36a' : sc === '#a5321f' ? '#8a1406' : sc); }
     bowl3d.classList.toggle('full', lines.length > 0);
     if (!lines.length) {
       scatter.replaceChildren();

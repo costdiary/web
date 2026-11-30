@@ -2450,3 +2450,5 @@ input.mb-sc-num:disabled { opacity: 1; -webkit-text-fill-color: currentColor; }
 .mb-demo { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; margin: 12px auto 0; max-width: 560px; font-size: 0.8125rem; color: #f2d9b0; }
 .mb-demo-skip { background: none; border: 0; padding: 2px 4px; color: #f2a93b; text-decoration: underline; text-underline-offset: 3px; font: inherit; cursor: pointer; }
 .mb-stage:has(.mb-bowl3d.gl) .mb-hand { display: none; }
+.mb-stage:has(.mb-bowl3d.gl) .mb-sc-pic img { display: none; }
+.mb-gl { aspect-ratio: 1 / 1.08; }

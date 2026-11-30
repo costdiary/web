@@ -13,12 +13,18 @@ import { ShaderPass } from '../vendor/three/postprocessing/ShaderPass.js';
 import { OutputPass } from '../vendor/three/postprocessing/OutputPass.js';
 
 /* ---------- 치수(입구 높이 = 0) ---------- */
-const R_IN = 1.0;         // 입구 안쪽 반지름
-const DEPTH = 0.66;       // 안쪽 깊이
-const BOTTOM = -DEPTH;
-const WALL = 0.1;         // 벽 두께
+let R_IN = 1.0;         // 입구 안쪽 반지름
+let DEPTH = 0.66;       // 안쪽 깊이
+let BOTTOM = -DEPTH;
+let WALL = 0.1;         // 벽 두께
+let VESSEL = 'pot';     // pot = 뚝배기, pan = 넓은 떡볶이 팬
 // 안쪽 벽 반지름: 바닥은 좁고 입구로 갈수록 넓어지는 뚝배기 모양
-const innerR = (y) => { const t = Math.min(1, Math.max(0, (y - BOTTOM) / DEPTH)); return R_IN * (1 - 0.36 * (1 - t) ** 2.1); };
+const innerR = (y) => { const t = Math.min(1, Math.max(0, (y - BOTTOM) / DEPTH)); return VESSEL === 'pan' ? R_IN * (0.9 + 0.1 * t ** 0.6) : R_IN * (1 - 0.36 * (1 - t) ** 2.1); };
+function setVessel(v) {
+  VESSEL = v === 'pan' ? 'pan' : 'pot';
+  if (VESSEL === 'pan') { R_IN = 1.25; DEPTH = 0.26; WALL = 0.045; } else { R_IN = 1.0; DEPTH = 0.66; WALL = 0.1; }
+  BOTTOM = -DEPTH;
+}
 
 /* ---------- 결정적 난수 ---------- */
 function rng(seed) { let s = (seed >>> 0) || 1; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
@@ -162,6 +168,7 @@ function mats() {
   MAT.tofu = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.62, clearcoat: 0.3, clearcoatRoughness: 0.4, sheen: 0.6, sheenRoughness: 0.5, sheenColor: C('#fff6e2'), envMapIntensity: 0.5 });
   MAT.scallion = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.3, clearcoat: 0.8, clearcoatRoughness: 0.15, envMapIntensity: 0.7 });
   MAT.onion = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.25, clearcoat: 0.9, clearcoatRoughness: 0.1, sheen: 0.5, sheenColor: C('#fff1d6'), envMapIntensity: 0.7 });
+  MAT.tteok = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.28, clearcoat: 1, clearcoatRoughness: 0.08, sheen: 0.4, sheenColor: C('#fff0e0'), envMapIntensity: 0.9 });
   MAT.generic = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.4, clearcoat: 0.7, clearcoatRoughness: 0.2, sheen: 0.3, sheenColor: C('#fff2dc'), envMapIntensity: 0.6 });
   MAT.ok = true; return MAT;
 }
@@ -276,6 +283,39 @@ function mushroomGeo(r, o) {
   return setColors(g, (c, x, y) => c.copy(y > 0.024 ? cap : stem));
 }
 
+// 떡볶이 떡: 끝이 둥근 가래떡 토막, 겉에 빨간 양념이 묻어 윤기
+function tteokGeo(r) {
+  const g = new THREE.CapsuleGeometry(0.056 + r() * 0.006, 0.2 + r() * 0.07, 8, 20); g.rotateZ(Math.PI / 2);
+  const p = g.attributes.position; const bend = (r() - 0.5) * 0.5;
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i); p.setY(i, p.getY(i) + x * x * bend); }
+  g.computeVertexNormals(); const n = noise2((r() * 1e6) | 0); const rice = C('#f4e6cf'); const sauce = C('#d2461c'); const deep = C('#9a2410');
+  return setColors(g, (c, x, y, z) => { const k = n(x * 18 + 3, (y + z) * 18); c.copy(sauce).lerp(deep, smooth(0.6, 0.9, k) * 0.6).lerp(rice, smooth(0.42, 0.22, k) * 0.7); });
+}
+// 사각 어묵 조각: 얇고 살짝 휜 판, 노릇한 겉면에 양념
+function fishcakeGeo(r) {
+  const W = 0.24 + r() * 0.06; const L = 0.15 + r() * 0.05; const ph = r() * 6.28; const tri = r() < 0.4;
+  const g = new THREE.BoxGeometry(1, 1, 1, 14, 1, 10); const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { let x = p.getX(i); const y = p.getY(i); const z = p.getZ(i);
+    if (tri) x *= 1 - (z + 0.5) * 0.8;
+    p.setXYZ(i, x * W, y * 0.022 + Math.sin((x + 0.5) * 3.1) * 0.05 * (0.6 + r() * 0) + Math.sin(z * 6 + ph) * 0.01, z * L); }
+  g.computeVertexNormals(); const n = noise2((r() * 1e6) | 0); const gold = C('#e2b072'); const brown = C('#b77a3e'); const sauce = C('#c8361a');
+  return setColors(g, (c, x, y, z) => { const k = n(x * 30, z * 30); c.copy(gold).lerp(brown, smooth(0.55, 0.8, k) * 0.7).lerp(sauce, smooth(0.35, 0.7, n(x * 9 + 7, z * 9)) * 0.75); });
+}
+// 삶은 달걀: 양념에 물든 통달걀
+function eggGeo(r) {
+  const g = new THREE.SphereGeometry(0.075, 32, 20); const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { const y = p.getY(i); const k = y > 0 ? 1.0 - y * 1.2 : 1; p.setXYZ(i, p.getX(i) * k, y * 1.32, p.getZ(i) * k); }
+  g.rotateZ(Math.PI / 2 + (r() - 0.5) * 0.3); g.computeVertexNormals(); const n = noise2((r() * 1e6) | 0);
+  return setColors(g, (c, x, y, z) => c.set('#f6ead6').lerp(C('#e06a3a'), 0.35 + smooth(0.3, 0.8, n(x * 20, z * 20 + y * 20)) * 0.45));
+}
+// 고추장·된장 한 숟갈: 말랑한 덩어리, 국물에 닿으면 풀어집니다
+function dollopGeo(r, o) {
+  const g = new THREE.IcosahedronGeometry(0.06, 3); const p = g.attributes.position; const n = noise2((r() * 1e6) | 0);
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i); const y = p.getY(i); const z = p.getZ(i); const k = 0.85 + n(x * 30 + 2, y * 30 + z * 20) * 0.35; p.setXYZ(i, x * k, y * k * 0.8, z * k); }
+  g.computeVertexNormals(); const a = C(o.color || '#a3200e');
+  return setColors(g, (c, x, y, z) => c.copy(a).lerp(C('#5a0f05'), n(x * 50, z * 50) * 0.3));
+}
+
 const SPECS = {
   kimchi:   { size: 0.28, sub: -0.012, make: (r) => new THREE.Mesh(kimchiGeo(r), mats().kimchi), splash: 1.1 },
   pork:     { size: 0.2,  sub: 0.0, make: (r) => new THREE.Mesh(porkGeo(r), mats().pork), splash: 1.0 },
@@ -288,9 +328,15 @@ const SPECS = {
   slice:    { size: 0.2,  sub: -0.008, make: (r, o) => new THREE.Mesh(sliceGeo(r, o), mats().pork), splash: 0.7 },
   strand:   { size: 0.12, sub: -0.006, make: (r, o) => new THREE.Mesh(strandGeo(r, o), mats().generic), splash: 0.3 },
   mushroom: { size: 0.1,  sub: 0.0, make: (r, o) => new THREE.Mesh(mushroomGeo(r, o), mats().generic), splash: 0.4 },
+  tteok:    { size: 0.2,  sub: 0.012, make: (r) => new THREE.Mesh(tteokGeo(r), mats().tteok), splash: 0.8 },
+  fishcake: { size: 0.2,  sub: -0.01, make: (r) => new THREE.Mesh(fishcakeGeo(r), mats().generic), splash: 0.6 },
+  egg:      { size: 0.2,  sub: 0.03, make: (r) => new THREE.Mesh(eggGeo(r), mats().tteok), splash: 1.2 },
+  dollop:   { size: 0.12, sub: 0.02, melt: true, make: (r, o) => new THREE.Mesh(dollopGeo(r, o), mats().generic), splash: 0.5 },
 };
 
 export function createBowl3D(el, opts = {}) {
+  setVessel(opts.vessel);
+  const PAN = VESSEL === 'pan';
   const R = rng(opts.seed || 7);
   const reduce = !opts.manual && window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const W = () => el.clientWidth || 600; const H = () => el.clientHeight || 400;
@@ -298,7 +344,7 @@ export function createBowl3D(el, opts = {}) {
   renderer.setPixelRatio(opts.pixelRatio || Math.min(2, window.devicePixelRatio || 1));
   renderer.setSize(W(), H());
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = VESSEL === 'pan' ? 0.85 : 1.05;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   el.appendChild(renderer.domElement); renderer.domElement.style.display = 'block';
 
@@ -307,10 +353,10 @@ export function createBowl3D(el, opts = {}) {
   scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.55;
 
   const camera = new THREE.PerspectiveCamera(30, W() / H(), 0.1, 60);
-  const target = new THREE.Vector3(0, -0.05, -0.1);
+  const target = PAN ? new THREE.Vector3(0, -0.14, 0) : new THREE.Vector3(0, -0.05, -0.1);
 
   /* 조명: 위 앞쪽 펜던트 등 하나(따뜻한 빛 웅덩이) + 뒤에서 김과 테두리를 비추는 역광 */
-  const key = new THREE.SpotLight('#ffd7a3', 5.2, 0, 0.5, 0.85, 0);
+  const key = new THREE.SpotLight('#ffd7a3', PAN ? 3.4 : 5.2, 0, 0.5, 0.85, 0);
   key.position.set(-1.0, 4.6, 1.9); key.target.position.set(0, -0.4, 0);
   key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0003; key.shadow.normalBias = 0.015; key.shadow.radius = 6;
   key.shadow.camera.near = 1; key.shadow.camera.far = 10;
@@ -324,12 +370,23 @@ export function createBowl3D(el, opts = {}) {
   back.position.set(0, BOTTOM - 0.2 + 6.25, -4.2); scene.add(back);
   /* 식탁 */
   const wt = woodTex(); const tableTex = wt.clone(); tableTex.repeat.set(3, 3); tableTex.needsUpdate = true;
-  const FLOOR = BOTTOM - 0.2;
+  const FLOOR = PAN ? BOTTOM - 0.06 : BOTTOM - 0.2;
   const table = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.MeshPhysicalMaterial({ map: tableTex, color: '#7a5038', roughness: 0.5, clearcoat: 0.35, clearcoatRoughness: 0.35 }));
   table.rotation.x = -Math.PI / 2; table.position.y = FLOOR; table.receiveShadow = true; scene.add(table);
 
-  /* 뚝배기: 테두리부터 안쪽 전체와 바깥 윗부분은 흑갈색 유약, 아랫부분은 유약 없는 거친 흙 */
   const pot = new THREE.Group(); scene.add(pot);
+  if (PAN) {
+    /* 넓은 떡볶이 팬: 검은 무쇠, 납작한 테두리, 양옆 손잡이 */
+    const iron = new THREE.MeshPhysicalMaterial({ color: '#34302c', metalness: 0.65, roughness: 0.42, clearcoat: 0.35, clearcoatRoughness: 0.3, envMapIntensity: 0.7, side: THREE.DoubleSide });
+    const prof = [[0, FLOOR + 0.012], [R_IN * 0.86, FLOOR + 0.012], [R_IN * 0.95, FLOOR + 0.03], [R_IN + WALL, -0.02], [R_IN + WALL + 0.06, -0.004], [R_IN + WALL + 0.07, 0.008], [R_IN + WALL + 0.05, 0.016], [R_IN + 0.01, 0.01]];
+    for (let i = 0; i <= 12; i++) { const y = -(i / 12) * DEPTH; prof.push([innerR(y), y]); }
+    prof.push([R_IN * 0.5, BOTTOM - 0.001], [0, BOTTOM - 0.002]);
+    const pan = new THREE.Mesh(new THREE.LatheGeometry(prof.map(([a, b]) => new THREE.Vector2(a, b)), 180), iron); pan.castShadow = true; pan.receiveShadow = true; pot.add(pan);
+    for (const sx of [-1, 1]) {
+      const hd = new THREE.Mesh(new RoundedBoxGeometry(0.32, 0.035, 0.2, 3, 0.015), iron); hd.position.set(sx * (R_IN + WALL + 0.17), -0.006, 0); hd.castShadow = true; pot.add(hd);
+    }
+  } else {
+  /* 뚝배기: 테두리부터 안쪽 전체와 바깥 윗부분은 흑갈색 유약, 아랫부분은 유약 없는 거친 흙 */
   const lipR = WALL / 2; const midR = R_IN + lipR;
   const outerR = (y) => { const t = clamp01((y - (BOTTOM - 0.1)) / (DEPTH + 0.1)); return innerR(Math.max(BOTTOM, y)) + WALL + Math.sin(t * Math.PI) * 0.06; };
   const glazeProf = [];
@@ -353,8 +410,9 @@ export function createBowl3D(el, opts = {}) {
     const ear = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.026, 16, 32, Math.PI), glazeMat);
     ear.position.set(sx * (outerR(-0.1) - 0.01), -0.09, 0); ear.rotation.set(Math.PI / 2, 0, sx > 0 ? -Math.PI / 2 : Math.PI / 2); ear.castShadow = true; pot.add(ear);
   }
+  }
   // 바닥 접촉 그림자(식탁에 닿는 부분을 짙게)
-  const cs = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 3.2), new THREE.MeshBasicMaterial({ map: contactShadowTex(), transparent: true, depthWrite: false, opacity: 0.85 }));
+  const cs = new THREE.Mesh(new THREE.PlaneGeometry(PAN ? 3.9 : 3.2, PAN ? 3.9 : 3.2), new THREE.MeshBasicMaterial({ map: contactShadowTex(), transparent: true, depthWrite: false, opacity: 0.85 }));
   cs.rotation.x = -Math.PI / 2; cs.position.y = FLOOR + 0.002; scene.add(cs);
 
   /* 국물: 촘촘한 격자 면을 원으로 잘라 씁니다. 매 프레임 물결 높이를 계산해 표면을 움직입니다. */
@@ -362,6 +420,7 @@ export function createBowl3D(el, opts = {}) {
   const soupGeo = new THREE.PlaneGeometry(2, 2, SEG, SEG); soupGeo.rotateX(-Math.PI / 2);
   const soupMat = new THREE.MeshPhysicalMaterial({ map: soupTex('#ffffff'), color: opts.soup || '#bf4a14', alphaMap: circleAlpha(), alphaTest: 0.5, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.04,
     envMapIntensity: 0.45, emissive: '#3a0a02', emissiveIntensity: 0.3 });
+  if (PAN) Object.assign(soupMat, { envMapIntensity: 0.12, clearcoat: 0.55, clearcoatRoughness: 0.12, roughness: 0.3, emissiveIntensity: 0.15 });
   const soup = new THREE.Mesh(soupGeo, soupMat); soup.receiveShadow = true; scene.add(soup);
   if (opts.noSoup) soup.visible = false;
   const sPos = soupGeo.attributes.position; const sBase = sPos.array.slice();
@@ -370,7 +429,7 @@ export function createBowl3D(el, opts = {}) {
   let RT = 0;           // 실제 시간
   let heat = 0.6;
   let fill = 0.15; let fillShown = 0.15;
-  const soupY = (f) => BOTTOM + 0.2 + 0.4 * f;   // 가득 차면 입구 바로 아래
+  const soupY = (f) => (PAN ? BOTTOM + 0.035 + 0.13 * f : BOTTOM + 0.2 + 0.4 * f);   // 가득 차면 입구 바로 아래(팬은 자작하게)
   const impacts = [];   // 재료·기포가 떨어진 자리에서 퍼지는 물결
   function waveH(x, z) {
     let h = (Math.sin(x * 7.3 + T * 1.9) * Math.cos(z * 6.1 - T * 1.5) * 0.0042 + Math.sin((x - z) * 13 + T * 2.7) * 0.0018 + Math.sin((x + z * 0.5) * 21 - T * 3.4) * 0.0009) * heat;
@@ -442,7 +501,7 @@ export function createBowl3D(el, opts = {}) {
   function stackHeight(p) {
     let base = BOTTOM; const rad = p.size * 0.45;
     for (let dx = -rad; dx <= rad; dx += rad) for (let dz = -rad; dz <= rad; dz += rad) base = Math.max(base, hmap[cell(p.x + dx, p.z + dz)]);
-    return Math.min(-0.03, base + p.size * 0.12);
+    return Math.min(PAN ? 0.12 : -0.03, base + p.size * 0.12);
   }
   function stamp(p, y) {
     const rad = p.size * 0.75; const st = 2 / (N - 1);
@@ -467,7 +526,11 @@ export function createBowl3D(el, opts = {}) {
     // 한 번에 집은 재료는 한 자리 근처로(누른 자리가 있으면 그곳)
     let c = o.at ? spotAt(o.at[0], o.at[1]) : null;
     if (!c) { const a0 = R() * Math.PI * 2; const r0 = 0.12 + Math.sqrt(R()) * 0.55; c = { x: Math.cos(a0) * r0, z: Math.sin(a0) * r0 }; }
-    for (let k = 0; k < n; k++) queue.push({ kind, o, at: T + (o.delay || 0) + k * (small(kind) ? 0.05 : 0.11), cx: c.x, cz: c.z, spread: small(kind) ? 0.4 : 0.22, hero: k === 0 && !o.quiet });
+    for (let k = 0; k < n; k++) {
+      // 많이 넣을 때는 몇 개씩 그릇 여기저기에 나눠 떨어집니다
+      if (k > 0 && k % 4 === 0 && !o.at) { const a0 = R() * Math.PI * 2; const r0 = 0.12 + Math.sqrt(R()) * 0.6 * (PAN ? 1.2 : 1); c = { x: Math.cos(a0) * r0, z: Math.sin(a0) * r0 }; }
+      queue.push({ kind, o, at: T + (o.delay || 0) + k * (small(kind) ? 0.05 : 0.11), cx: c.x, cz: c.z, spread: small(kind) ? 0.4 : 0.22, hero: k === 0 && !o.quiet });
+    }
   }
   // 양념 가루: 고운 알갱이가 흩날리며 떨어져 국물에 녹습니다
   const dustGeo = new THREE.SphereGeometry(1, 6, 4); const dustMats = new Map();
@@ -502,7 +565,7 @@ export function createBowl3D(el, opts = {}) {
     const S = opts.pieceScale || 1.35; const m = spec.make(r, q.o || {}); m.scale.setScalar(S); m.castShadow = true; m.receiveShadow = true;
     const a = r() * Math.PI * 2; const rr = Math.sqrt(r()) * q.spread;
     const p = { m, kind: q.kind, size: spec.size * S, sub: spec.sub * S, splashP: spec.splash, x: q.cx + Math.cos(a) * rr, z: q.cz + Math.sin(a) * rr,
-      vy: -0.6, spin: new THREE.Vector3(r() - 0.5, r() - 0.5, r() - 0.5).multiplyScalar(7), phase: r() * 6.28, state: 'fall', hero: q.hero, tag: q.o && q.o.tag };
+      vy: -0.6, spin: new THREE.Vector3(r() - 0.5, r() - 0.5, r() - 0.5).multiplyScalar(7), phase: r() * 6.28, state: 'fall', hero: q.hero, tag: q.o && q.o.tag, S, melts: !!spec.melt };
     keepInside(p, 0);
     m.position.set(p.x, 1.55 + r() * 0.25, p.z);
     m.rotation.set(r() * 6.28, r() * 6.28, r() * 6.28);
@@ -541,7 +604,7 @@ export function createBowl3D(el, opts = {}) {
     const w = W(); const h = H(); renderer.setSize(w, h); composer.setSize(w, h); camera.aspect = w / h;
     grade.uniforms.res.value.set(w * renderer.getPixelRatio(), h * renderer.getPixelRatio());
     const v = THREE.MathUtils.degToRad(camera.fov); const hf = 2 * Math.atan(Math.tan(v / 2) * camera.aspect);
-    baseDist = Math.max(1.42 / Math.tan(hf / 2), 1.2 / Math.tan(v / 2));
+    baseDist = PAN ? Math.max(1.72 / Math.tan(hf / 2), 1.3 / Math.tan(v / 2)) : Math.max(1.42 / Math.tan(hf / 2), 1.2 / Math.tan(v / 2));
     camera.updateProjectionMatrix();
   }
   let baseDist = 5; fit();
@@ -556,7 +619,7 @@ export function createBowl3D(el, opts = {}) {
     const dt = dtReal * timeScale; T += dt;
 
     fillShown += (fill - fillShown) * Math.min(1, dt * 2.5);
-    heat = 0.55 + fillShown * 0.6;
+    heat = (0.55 + fillShown * 0.6) * (PAN ? 0.45 : 1);
     const sy = soupY(fillShown); const sr = innerR(sy) + 0.012;
     soup.position.y = sy; soup.scale.set(sr, 1, sr); glow.position.set(0, sy + 0.35, 0);
     for (let i = impacts.length - 1; i >= 0; i--) if (T - impacts[i].t > 3) impacts.splice(i, 1);
@@ -615,7 +678,8 @@ export function createBowl3D(el, opts = {}) {
         }
         m.position.x += (p.x - m.position.x) * Math.min(1, dt * 8); m.position.z += (p.z - m.position.z) * Math.min(1, dt * 8);
         m.quaternion.slerp(p.rest, Math.min(1, dt * (p.state === 'sink' ? 5 : 2)));
-        if (p.state === 'sink' && Math.abs(p.vy) < 0.05 && Math.abs(m.position.y - restY) < 0.01) { p.state = 'float'; stamp(p, restY); }
+        if (p.state === 'sink' && Math.abs(p.vy) < 0.05 && Math.abs(m.position.y - restY) < 0.01) { p.state = 'float'; if (p.melts) p.melt = T; else stamp(p, restY); }
+        if (p.melt !== undefined) { const k = 1 - (T - p.melt) / 1.6; m.scale.set(p.S * Math.max(0, k) * (1 + (1 - k) * 0.6), p.S * Math.max(0, k) * 0.7, p.S * Math.max(0, k) * (1 + (1 - k) * 0.6)); if (R() < 0.08) addImpact(p.x, p.z, 0.3, true); if (k <= 0) { scene.remove(m); p.dead = true; } }
         if (p.state === 'float' && !reduce) { m.rotation.z += Math.sin(T * 1.4 + p.phase) * 0.0006; }
       }
     }
@@ -626,12 +690,12 @@ export function createBowl3D(el, opts = {}) {
       const d = sp.userData; const u = (T * 0.11 + d.ph) % 1;
       sp.position.set(d.x * (1 + u * 0.5) + Math.sin(T * 0.6 + d.ph * 9) * 0.18 * u, sy + 0.06 + u * 1.5, d.z * (1 - u * 0.3));
       const sc = (0.35 + u * 1.25) * d.sw; sp.scale.set(sc, sc * 1.35, 1); sp.material.rotation = d.rot + T * 0.12;
-      sp.material.opacity = Math.sin(u * Math.PI) ** 1.6 * 0.13 * (0.4 + fillShown) * (reduce ? 0.6 : 1);
+      sp.material.opacity = Math.sin(u * Math.PI) ** 1.6 * 0.13 * (0.4 + fillShown) * (reduce ? 0.6 : 1) * (PAN ? 0.55 : 1);
     });
 
     // 카메라: 아주 천천히 돌고, 재료가 떨어지면 살짝 다가갑니다
     kick *= Math.exp(-dtReal * 3.2);
-    const orbit = reduce ? 0.25 : 0.25 + Math.sin(RT * 0.16) * 0.16; const elev = THREE.MathUtils.degToRad(30 + (reduce ? 0 : Math.sin(RT * 0.11) * 2));
+    const orbit = reduce ? 0.25 : 0.25 + Math.sin(RT * 0.16) * 0.16; const elev = THREE.MathUtils.degToRad((PAN ? 40 : 30) + (reduce ? 0 : Math.sin(RT * 0.11) * 2));
     const dist = baseDist * (1 - kick * 0.035);
     camera.position.set(Math.sin(orbit) * Math.cos(elev) * dist, target.y + Math.sin(elev) * dist, Math.cos(orbit) * Math.cos(elev) * dist);
     if (!reduce && kick > 0.01) camera.position.y += Math.sin(RT * 70) * 0.006 * kick;

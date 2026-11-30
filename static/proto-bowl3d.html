@@ -18,7 +18,7 @@
   import { createBowl3D } from './js/bowl3d.js';
   const q = new URLSearchParams(location.search);
   if (q.has('clean')) document.querySelector('.bar').classList.add('hide');
-  const b = createBowl3D(document.getElementById('stage'), { capture: true, manual: q.has('manual'), noDof: q.has('nodof'), pixelRatio: q.get('pr') ? +q.get('pr') : undefined });
+  const b = createBowl3D(document.getElementById('stage'), { capture: true, manual: q.has('manual'), noDof: q.has('nodof'), vessel: q.get('vessel') || 'pot', soup: q.get('soup') ? '#' + q.get('soup') : undefined, pixelRatio: q.get('pr') ? +q.get('pr') : undefined });
   window.bowl = b;
   let f = 0.15; b.setFill(f);
   const N = { kimchi: 3, pork: 2, tofu: 2, onion: 2, scallion: 7 };

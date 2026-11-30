@@ -2448,3 +2448,5 @@ input.mb-sc-num:disabled { opacity: 1; -webkit-text-fill-color: currentColor; }
 .mb-bowl3d.gl .mb-tok.held { border-color: #f2a93b; box-shadow: 0 0 0 1px #f2a93b, 0 0 14px rgba(242, 169, 59, 0.55); }
 .mb-bowl3d.gl .mb-tok.held .mb-blob { box-shadow: none; }
 .mb-demo { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; margin: 12px auto 0; max-width: 560px; font-size: 0.8125rem; color: #f2d9b0; }
+.mb-demo-skip { background: none; border: 0; padding: 2px 4px; color: #f2a93b; text-decoration: underline; text-underline-offset: 3px; font: inherit; cursor: pointer; }
+.mb-stage:has(.mb-bowl3d.gl) .mb-hand { display: none; }

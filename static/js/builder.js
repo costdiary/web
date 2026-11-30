@@ -96,6 +96,7 @@ const SOUPS = [
 ];
 /* 3D 그릇(bowl3d.js)에서 재료 이름 → 모델. 없는 재료는 재료 색 덩어리로. */
 const GL_KIND = [
+  [/떡볶이\s?떡|가래떡|^떡$/, 'tteok', { per: 4 }], [/어묵/, 'fishcake', { per: 2 }], [/삶은\s?달걀|삶은\s?계란/, 'egg'], [/양배추/, 'slice', { color: '#b9d47a' }],
   [/김치/, 'kimchi'], [/삼겹|앞다리|목살|뒷다리|돼지|제육/, 'pork'], [/소고기|양지|차돌|우삼겹|불고기|등심/, 'slice', { color: '#6e3a2a' }],
   [/두부/, 'tofu'], [/양파/, 'onion'], [/대파|쪽파|실파|^파$|^파 |송송/, 'scallion'], [/청양|풋고추|홍고추|고추$|고추 /, 'chili'],
   [/마늘/, 'garlic'], [/팽이|콩나물|숙주/, 'strand', { head: true }], [/버섯/, 'mushroom'],
@@ -106,6 +107,7 @@ const GL_KIND = [
   [/당근/, 'cube', { color: '#ec8a32' }], [/햄|스팸|소시지|비엔나/, 'cube', { color: '#e49a8a' }], [/계란|달걀/, 'cube', { color: '#f7d35a' }],
   [/오징어|새우|조개|바지락|홍합/, 'cube', { color: '#f0d6c4' }],
 ];
+const PASTE = /고추장|된장|춘장|쌈장|양념장|다대기/;
 const glKindOf = (name) => { const hit = GL_KIND.find(([re]) => re.test(name)); return hit ? [hit[1], hit[2] || {}] : ['cube', { color: toneOf(name)[0] }]; };
 const webglOK = () => { try { const c = document.createElement('canvas'); return !!(window.WebGL2RenderingContext && c.getContext('webgl2')); } catch { return false; } };
 const soupOf = (name) => (SOUPS.find(([re]) => re.test(name || '')) || [null, '#e8dcc4'])[1];
@@ -347,18 +349,18 @@ export async function render(box) {
   if (webglOK() && (forced || (!menuRes.items.length && !seen()))) {
     try { localStorage.setItem(SEEN, '1'); } catch { /* 사생활 보호 모드 */ }
     glBox = h('div', { class: 'mb-gl', 'aria-hidden': 'true' });
-    demoBar = h('p', { class: 'mb-demo' }, h('span', null, '처음 한 번만 보여 드리는 예시예요. 김치찌개로 그릇을 채워 볼게요.'),
-      h('button', { class: 'btn sm ghost', type: 'button', onclick: endDemo }, '기본 화면으로'));
+    demoBar = h('p', { class: 'mb-demo' }, h('span', null, '처음 한 번만 보여 드리는 예시예요.'),
+      h('button', { class: 'mb-demo-skip', type: 'button', onclick: endDemo }, '건너뛰기'));
     bowl3d.prepend(glBox); bowl3d.before(demoBar);
     import('./bowl3d.js?v=4').then(async (m) => {
       if (!glBox.isConnected) return;
-      gl = m.createBowl3D(glBox, { soup: '#c9a36a' });
+      gl = m.createBowl3D(glBox, { soup: '#a01a08', vessel: 'pan' });
       window.__bowl = gl; // 캡처·점검용
       bowl3d.classList.add('gl');
       glHave.clear(); paintBowl();
-      const res = await api(`/api/recipe/search?q=${encodeURIComponent('김치찌개')}`);
-      const it = (res.items || []).find((x) => x.name === '김치찌개') || (res.items || [])[0];
-      if (it && gl && !lines.length) { demoId = it.id; q.value = '김치찌개'; setTimeout(() => gl && loadTemplate(it), 700); }
+      const res = await api(`/api/recipe/search?q=${encodeURIComponent('떡볶이')}`);
+      const it = (res.items || []).find((x) => x.name === '떡볶이') || (res.items || [])[0];
+      if (it && gl && !lines.length) { demoId = it.id; q.value = '떡볶이'; setTimeout(() => gl && loadTemplate(it), 700); }
     }).catch(() => endDemo());
   }
   const glFillOf = () => {
@@ -428,7 +430,7 @@ export async function render(box) {
 
   function paintBowl() {
     bowl3d.style.setProperty('--soup', soupOf(picked?.name || menuName.value));
-    if (gl) { const sc = soupOf(picked?.name || menuName.value); gl.setSoup(sc === '#e8dcc4' ? '#c9a36a' : sc === '#a5321f' ? '#bf4a14' : sc); }
+    if (gl) { const sc = soupOf(picked?.name || menuName.value); gl.setSoup(sc === '#e8dcc4' ? '#c9a36a' : sc === '#a5321f' ? '#a01a08' : sc); }
     bowl3d.classList.toggle('full', lines.length > 0);
     if (!lines.length) {
       scatter.replaceChildren();
@@ -507,14 +509,15 @@ export async function render(box) {
     for (const key of [...glHave.keys()]) if (!lines.some((l) => l.key === key)) { gl.remove(key); glHave.delete(key); }
     let delay = 0;
     for (const ln of only ? [only] : lines) {
-      const want = pieceCount(ln); const have = glHave.get(ln.key);
+      const [kind, o] = glKindOf(ln.name);
+      const want = pieceCount(ln) * (o.per || 1); const have = glHave.get(ln.key);
       const m = modeOf(ln); const at = glAt ? [...glAt] : null;
-      if (have === undefined && !want) { // 양념·액체: 처음 한 번 뿌리거나 붓기
-        if (m.kind === 'spoon') gl.sprinkle(toneOf(ln.name)[0], 50, { at });
+      if (!want && (have === undefined || (glAt && m.kind === 'spoon' && PASTE.test(ln.name)))) { // 양념·액체: 넣을 때마다 뿌리거나 붓기
+        if (m.kind === 'spoon' && PASTE.test(ln.name)) gl.drop('dollop', 1, { color: /된장|쌈장/.test(ln.name) ? '#7a4a1e' : /춘장/.test(ln.name) ? '#2e1a0e' : '#a3200e', at, delay });
+        else if (m.kind === 'spoon') gl.sprinkle(/설탕|소금/.test(ln.name) ? '#f5f1e8' : toneOf(ln.name)[0], 50, { at });
         else gl.pour(toneOf(ln.name)[0], 0.5, { at });
       }
       if (want > (have || 0)) {
-        const [kind, o] = glKindOf(ln.name);
         gl.drop(kind, want - (have || 0), { ...o, tag: ln.key, at, delay, quiet: delay > 1.5 });
         if (have === undefined) delay += 0.55;
       } else if (want < (have || 0)) gl.remove(ln.key, have - want);
@@ -835,7 +838,7 @@ export async function render(box) {
   function drop(ln, px, py, how = 'chunk') {
     if (gl) {
       const at = [px / bowl3d.clientWidth, py / bowl3d.clientHeight];
-      if (how === 'fine') { if (LIQUID.test(ln.name) || ln.kind === 'ml') gl.pour(toneOf(ln.name)[0], 0.08, { at }); else gl.sprinkle(toneOf(ln.name)[0], 6, { at }); }
+      if (how === 'fine') { if (PASTE.test(ln.name)) return; if (LIQUID.test(ln.name) || ln.kind === 'ml') gl.pour(toneOf(ln.name)[0], 0.08, { at }); else gl.sprinkle(toneOf(ln.name)[0], 6, { at }); }
       else if (how === 'splash' || how === 'stream') gl.pour(toneOf(ln.name)[0], 0.06, { at });
       return;
     }

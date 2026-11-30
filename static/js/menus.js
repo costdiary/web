@@ -36,7 +36,7 @@ function menuRow(m, target) {
       h('div', { class: 'row-wide' },
         marginBar({ ratio: m.cost_ratio, target }),
         est && m.ratio_low != null
-          ? h('p', { class: 'xs muted list-note' }, '사진 추정이 들어 있어 원가율은 ', h('b', { class: 'n' }, n1(m.ratio_low)), '~', h('b', { class: 'n' }, n1(m.ratio_high)), '% 사이일 수 있습니다.')
+          ? h('p', { class: 'xs muted list-note' }, '추정한 양이 들어 있어 원가율은 ', h('b', { class: 'n' }, n1(m.ratio_low)), '~', h('b', { class: 'n' }, n1(m.ratio_high)), '% 사이일 수 있습니다.')
           : null,
         m.incomplete ? h('p', { class: 'xs list-note', style: 'color:var(--red)' }, `단가가 없는 재료가 있어 원가가 실제보다 낮게 나옵니다: ${m.missing.join(', ')}`) : null,
         m.status !== 'good' && m.recommended_price && m.price_gap > 0
@@ -137,9 +137,10 @@ export async function renderEditor(box, id) {
     r.estLine.hidden = !r.est;
     if (!r.est) return;
     const rng = r.low != null && r.high != null && r.low !== r.high ? `${n3(r.low)}~${n3(r.high)}${r.unit.value}` : '';
+    const what = r.estNote || '사진으로 짐작한 양입니다';
     fill(r.estLine,
       h('span', { class: 'tag est' }, '추정'),
-      h('span', null, rng ? `사진으로 짐작한 양입니다 (범위 ${rng})` : '사진으로 짐작한 양입니다'),
+      h('span', null, rng ? `${what} (범위 ${rng})` : what),
       h('button', { class: 'link-btn', type: 'button', disabled: !canWrite, onclick: () => { confirmEst(r); recalc(); } }, '이 양으로 확정'));
   }
   function confirmEst(r) {
@@ -151,7 +152,7 @@ export async function renderEditor(box, id) {
 
   function addRow(pre = {}) {
     const r = {
-      est: !!pre.estimated, low: pre.qty_low ?? null, high: pre.qty_high ?? null,
+      est: !!pre.estimated, low: pre.qty_low ?? null, high: pre.qty_high ?? null, estNote: pre.est_note || '',
       name: h('input', { class: 'input', type: 'text', autocomplete: 'off', placeholder: '재료 이름', 'aria-label': '재료 이름', value: pre.name ?? '' }),
       qty: numInput({ placeholder: '양', 'aria-label': '사용량', value: pre.qty != null ? n3(pre.qty) : '' }),
       unit: selectOf(ALL_UNITS, 'g', { 'aria-label': '단위' }),
@@ -304,7 +305,7 @@ export async function renderEditor(box, id) {
     sumBar.replaceChildren(marginBar({ ratio: t.ratio, target }));
     sumEst.hidden = !(t.estimatedCount && t.ratioLow != null);
     if (!sumEst.hidden) {
-      fill(sumEst, '사진 추정이 들어 있어 원가율은 ', h('b', { class: 'n' }, n1(t.ratioLow)), '~', h('b', { class: 'n' }, n1(t.ratioHigh)), '% 사이일 수 있습니다.');
+      fill(sumEst, '추정한 양이 들어 있어 원가율은 ', h('b', { class: 'n' }, n1(t.ratioLow)), '~', h('b', { class: 'n' }, n1(t.ratioHigh)), '% 사이일 수 있습니다.');
     }
     dCost.replaceChildren(num(n0(t.cost), '원'));
     dMargin.replaceChildren(t.basis > 0 ? num(n0(t.basis - t.cost), '원') : '–');
@@ -339,6 +340,59 @@ export async function renderEditor(box, id) {
   const estTools = h('div', { class: 'sheet-tools', hidden: true },
     h('button', { class: 'btn ghost sm', type: 'button', disabled: !canWrite, onclick: () => { rows.forEach(confirmEst); recalc(); toast('추정한 양을 모두 확정했습니다. 저장하면 반영됩니다.'); } }, '추정한 양 모두 확정'),
     h('span', { class: 'xs muted' }, '실제로 재 보고 맞다고 판단되면 눌러 주세요.'));
+
+  /* ----- 메뉴 이름으로 찾기: 기본 레시피·내 메뉴·다른 사장님들 메뉴에서 1인분 재료를 가져와 줄을 채운다 ----- */
+  const findIn = h('input', { class: 'input', type: 'search', maxLength: 60, autocomplete: 'off', placeholder: '예: 김치찌개, 제육볶음', 'aria-label': '메뉴 이름으로 찾기' });
+  const findList = h('div', { class: 'find-list', role: 'list' });
+  const findNote = h('div', { class: 'find-note', role: 'status', hidden: true });
+  let findSeq = 0;
+  let findTimer;
+  async function runFind() {
+    const my = ++findSeq;
+    let res;
+    try { res = await api(`/api/recipe/search?q=${encodeURIComponent(findIn.value.trim())}`); } catch (e) { if (my === findSeq) fill(findList, h('p', { class: 'small muted' }, errMsg(e))); return; }
+    if (my !== findSeq) return;
+    fill(findList, ...(res.items.length ? res.items.slice(0, 6).map((it) => h('button', { class: 'find-item', type: 'button', role: 'listitem', disabled: !canWrite, onclick: (ev) => useTemplate(it, ev.currentTarget) },
+      h('b', null, it.name),
+      h('span', { class: 'xs muted' }, it.count ? `${it.source} · 재료 ${it.count}가지` : it.source)))
+      : [h('p', { class: 'small muted' }, '맞는 메뉴를 찾지 못했어요. 아래에 재료를 직접 넣어 주세요.')]));
+  }
+  findIn.addEventListener('input', () => { clearTimeout(findTimer); findTimer = setTimeout(runFind, 200); });
+  findIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(findTimer); runFind(); } });
+
+  async function useTemplate(it, btn) {
+    let t;
+    try { t = await busy(btn, () => api(`/api/recipe/template?id=${encodeURIComponent(it.id)}`)); } catch (e) { toast(errMsg(e), 'err'); return; }
+    if (!t) return;
+    const filled = rows.filter((r) => r.name.value.trim() || r.qty.value.trim());
+    if (filled.length) {
+      const ok = await confirmDialog({ title: '재료 바꾸기', message: `지금 넣은 재료 ${filled.length}줄을 '${t.name}' 재료로 바꿉니다.`, confirmText: '바꾸기' });
+      if (!ok) return;
+    }
+    rows.splice(0).forEach((r) => r.el.remove());
+    if (!name.value.trim()) name.value = t.name;
+    if (!category.value.trim() && t.category) category.value = t.category;
+    const estNote = t.source === '내 메뉴' ? '' : `${t.source} 1인분 어림값입니다`;
+    const missing = [];
+    for (const l of t.lines) {
+      const m = l.match && byName.has(l.match.name) ? l.match.name : null;
+      if (!m) { missing.push(l.name); continue; }
+      addRow({ name: m, qty: l.qty, unit: l.unit, estimated: !l.confirmed && !!estNote, qty_low: l.qty_low, qty_high: l.qty_high, est_note: estNote });
+    }
+    if (!rows.length) addRow();
+    fill(findNote,
+      h('b', null, `'${t.name}' ${t.source}로 재료 ${t.lines.length - missing.length}가지를 채웠어요. `),
+      estNote ? '양은 보통 1인분 어림값이니 실제로 재 보고 고쳐 주세요. ' : '',
+      missing.length ? h('span', null, `내 식자재에 없어서 뺀 재료: ${missing.join(', ')}. `, h('a', { href: '#/ingredients' }, '식자재에 먼저 추가'), '하면 넣을 수 있어요.') : null);
+    findNote.hidden = false;
+    fill(findList);
+    findIn.value = '';
+    recalc();
+    rowsBox.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+  const findSec = menu || fromIdea ? null : h('section', { class: 'sheet find', 'aria-label': '메뉴 이름으로 찾기' },
+    h('div', { class: 'sheet-h' }, h('h2', null, '메뉴 이름으로 찾기'), h('span', { class: 'sub' }, '재료와 1인분 양을 채워 드려요')),
+    findIn, findList, findNote);
 
   /* ----- 저장·복제·삭제 ----- */
   const save = h('button', { class: 'btn', type: 'submit', disabled: !canWrite }, '저장');
@@ -403,6 +457,7 @@ export async function renderEditor(box, id) {
   const form = h('form', { novalidate: true, onsubmit: onSave },
     stickyBar,
     err,
+    findSec,
     h('section', { class: 'sheet' },
       h('div', { class: 'two keep' },
         field('메뉴 이름', name),
@@ -423,7 +478,7 @@ export async function renderEditor(box, id) {
       menu ? h('button', { class: 'btn danger', type: 'button', disabled: !canWrite, onclick: onDelete }, '삭제') : null),
     !canWrite ? h('p', { class: 'hint', style: 'margin-top:10px' }, '지금은 수정할 수 없습니다.') : null);
 
-  box.append(
+  box.append(...[
     h('div', { class: 'page-h' },
       h('a', { class: 'btn ghost sm', href: fromIdea ? '#/menus/ideas' : '#/menus' }, icon('back', 18), fromIdea ? '메뉴 추천' : '메뉴 목록'),
       h('h1', { style: 'font-size:1.125rem' }, menu ? '메뉴 수정' : '새 메뉴')),
@@ -431,7 +486,7 @@ export async function renderEditor(box, id) {
       h('b', null, `추천 메뉴 '${fromIdea.from}'에서 가져왔어요. `),
       '재료 양과 판매가는 보통 1인분 어림값이니 실제로 재 보고 고쳐 주세요.',
       fromIdea.missing?.length ? h('p', { class: 'small', style: 'margin-top:4px' }, `아직 식자재에 없는 재료(${fromIdea.missing.join(', ')})는 빠져 있어요. `, h('a', { href: '#/ingredients' }, '식자재에 먼저 추가'), '하면 재료 목록에서 고를 수 있어요.') : null)) : null,
-    form);
+    form].filter(Boolean)); // 그냥 append 하면 null 이 'null' 글자로 찍힌다
   recalc();
-  if (!menu && !fromIdea) name.focus();
+  if (!menu && !fromIdea) findIn.focus();
 }

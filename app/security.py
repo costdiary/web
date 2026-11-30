@@ -50,7 +50,7 @@ AI_ANSWER_BOTS = (
 ROBOTS_BLOCKED = ("Bytespider", "Diffbot", "ImagesiftBot", "Omgilibot", "PetalBot", "AhrefsBot", "SemrushBot",
                   "MJ12bot", "DotBot", "DataForSeoBot")
 # /static/js/ 는 막지 않는다: 구글이 소개 화면(자바스크립트로 그림)을 그려 보려면 읽어야 한다.
-PRIVATE_PATHS = ("/api/", "/partner", "/docs", "/openapi.json")
+PRIVATE_PATHS = ("/api/", "/go/", "/partner", "/docs", "/openapi.json")
 
 
 def site_url() -> str:

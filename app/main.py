@@ -10,7 +10,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, config, market, security, routes_account, routes_channels, routes_data, routes_import, routes_breakeven, routes_recipe, routes_sales, routes_area, routes_labor, routes_market, routes_payments, routes_ws, routes_preps, routes_orders, routes_donations, routes_identity, routes_admin, routes_notifications, routes_menu_map, visits
+from . import __version__, affiliate, config, market, security, routes_account, routes_channels, routes_data, routes_import, routes_breakeven, routes_recipe, routes_sales, routes_area, routes_labor, routes_market, routes_payments, routes_ws, routes_preps, routes_orders, routes_donations, routes_identity, routes_admin, routes_notifications, routes_menu_map, visits
 from .config import ROOT, load_env_file
 from .db import connect, init_db, transaction
 
@@ -168,6 +168,21 @@ async def on_error(request: Request, exc: Exception):
     # 오류 내용(경로·코드·값)이 화면에 새지 않게 하고, 자세한 내용은 서버 기록에만 남깁니다.
     logging.getLogger("wongaenote").exception("처리하지 못한 오류 %s %s", request.method, request.url.path)
     return JSONResponse({"detail": "서버에 문제가 생겼습니다. 잠시 뒤에 다시 시도해 주세요."}, status_code=500)
+
+
+@app.get("/go/coupang/{lid}", include_in_schema=False)
+def go_coupang(lid: int):
+    """식자재 화면의 "쿠팡에서 가격 보기"가 나가는 길. 링크별 클릭 수만 세고 쿠팡 파트너스 링크로 보낸다.
+    누가 눌렀는지·어느 가게인지는 남기지도 넘기지도 않는다. 저장할 때 걸렀더라도 나갈 때 주소를 다시 확인한다."""
+    conn = connect()
+    try:
+        row = conn.execute("SELECT url FROM affiliate_links WHERE id = ?", (lid,)).fetchone()
+        if not row or not affiliate.valid_url(row["url"]):
+            return RedirectResponse("/", status_code=302)
+        conn.execute("UPDATE affiliate_links SET clicks = clicks + 1 WHERE id = ?", (lid,))
+    finally:
+        conn.close()
+    return RedirectResponse(row["url"], status_code=302, headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex"})
 
 
 @app.get("/robots.txt", include_in_schema=False)

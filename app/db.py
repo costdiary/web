@@ -628,6 +628,18 @@ CREATE TABLE IF NOT EXISTS feedback (
 );
 CREATE INDEX IF NOT EXISTS idx_feedback_status ON feedback(status, id);
 
+-- 쿠팡 파트너스 링크(운영자가 #/admin/coupang 에서 품목 이름마다 넣는다). 사장님 식자재 이름에 keyword가 들어 있고
+-- 그 식자재 단가가 올랐을 때만 식자재 화면에 "쿠팡에서 가격 보기"가 뜬다. 줄이 하나도 없으면 아무 데도 안 보인다.
+-- 링크는 /go/coupang/<id> 를 거쳐 나가며 clicks만 센다(누가 눌렀는지는 남기지 않음).
+CREATE TABLE IF NOT EXISTS affiliate_links (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  keyword TEXT NOT NULL UNIQUE,
+  url TEXT NOT NULL,
+  clicks INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT
+);
+
 -- [v12] 프렙 레시피(미리 끓여 두는 육수·소스 등)를 g/ml당 원가로 관리. 프렙 결과물은 전용 식자재 한 줄
 -- (ingredients.from_prep_id, migrate()에서 ALTER로 추가)로 자동 관리되어, 메뉴 원가 계산(costing.py)이
 -- 그대로 재사용된다. prep_items의 재료는 다른 프렙 결과물이 아닌 '원재료'만 허용한다(1단계만, 순환 방지).
@@ -851,7 +863,8 @@ def connect() -> sqlite3.Connection:
 # 25: 미리 만든 재료(프렙)를 개수(장·개)나 국자 수로도 셀 수 있게 — preps.unit_kind에 'ea'를 허용한다.
 #     SQLite는 CHECK를 고칠 수 없어 preps 표를 새로 만들어 옮긴다(다른 표가 preps를 가리키므로 그동안만
 #     외래 키 검사를 끈다). ingredients.unit_label: '개' 대신 보여 줄 말(장·국자·개). 비어 있으면 '개'.
-SCHEMA_VERSION = 25
+# 26: 쿠팡 파트너스 링크(affiliate_links) — 새 표라 SCHEMA의 CREATE TABLE IF NOT EXISTS로 적용됨. 번호만 올린다.
+SCHEMA_VERSION = 26
 
 
 def _columns(conn: sqlite3.Connection, table: str) -> set[str]:

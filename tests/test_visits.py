@@ -111,3 +111,45 @@ def test_public_config_and_csp_for_ga4():
         csp = c.get("/", headers={"user-agent": CHROME}).headers["content-security-policy"]
         assert "https://www.googletagmanager.com" in csp and "google-analytics.com" in csp
     del os.environ["GA4_MEASUREMENT_ID"]
+
+
+def test_same_person_across_days_counted_once():
+    """여러 날 온 같은 사람은 '실제 방문자'에서 한 명, '다시 온 사람'으로 잡히고, IP 원문은 남지 않는다."""
+    from datetime import datetime, timedelta
+    from app import visits
+    from app.db import connect
+    admin_email = f"admin{os.urandom(3).hex()}@example.com"
+    os.environ["ADMIN_EMAILS"] = admin_email
+    ua = f"Mozilla/5.0 (Macintosh) Firefox/{os.urandom(2).hex()}"
+    with TestClient(app) as adm, TestClient(app) as anon:
+        _signup(adm, admin_email)
+        _mark_verified(admin_email)
+        before = adm.get("/api/admin/stats?days=30").json()["visits"]
+        anon.get("/", headers={"user-agent": ua})
+        # 같은 사람이 사흘 전에도 왔던 것처럼 오늘 기록을 하루 더 복사
+        conn = connect()
+        try:
+            day3 = (datetime.now(visits.KST) - timedelta(days=3)).strftime("%Y-%m-%d")
+            row = conn.execute("SELECT vhash FROM visit_ids WHERE day = ? ORDER BY rowid DESC LIMIT 1",
+                               (visits.today_kst(),)).fetchone()
+            conn.execute("INSERT OR IGNORE INTO visit_ids(day, vhash, member) VALUES (?, ?, 0)", (day3, row["vhash"]))
+            conn.execute("UPDATE visit_key SET since = ?", (day3,))
+            # 31일 넘은 기록은 다음 방문 때 지워진다
+            old = (datetime.now(visits.KST) - timedelta(days=40)).strftime("%Y-%m-%d")
+            conn.execute("INSERT OR IGNORE INTO visit_ids(day, vhash, member) VALUES (?, 'x', 0)", (old,))
+            # IP 원문은 어디에도 없다
+            assert "testclient" not in row["vhash"] and len(row["vhash"]) == 32
+        finally:
+            conn.close()
+        anon.get("/", headers={"user-agent": ua})  # 같은 날 다시: 그대로
+        after = adm.get("/api/admin/stats?days=30").json()
+    v = after["visits"]
+    assert v["people_30"]["people"] - before["people_30"]["people"] == 1
+    assert v["people_30"]["returning"] >= 1
+    today = [d for d in after["series"] if d["day"] == after["today"]][0]
+    assert today["returning"] >= 1
+    conn = connect()
+    try:
+        assert conn.execute("SELECT COUNT(*) FROM visit_ids WHERE day = ?", (old,)).fetchone()[0] == 0
+    finally:
+        conn.close()

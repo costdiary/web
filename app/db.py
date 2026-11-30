@@ -783,6 +783,20 @@ CREATE TABLE IF NOT EXISTS visit_salts (
   day TEXT PRIMARY KEY,
   salt TEXT NOT NULL
 );
+-- 여러 날에 걸쳐 같은 사람을 알아보는 값(visit_ids). IP+브라우저 정보를 서버만 아는 비밀 키(visit_key)로 섞은
+-- 되돌릴 수 없는 값만 남기고, 31일 지나면 지운다. 그래서 '최근 30일 실제 방문자'까지만 셀 수 있다.
+CREATE TABLE IF NOT EXISTS visit_ids (
+  day TEXT NOT NULL,
+  vhash TEXT NOT NULL,
+  member INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (day, vhash)
+);
+CREATE INDEX IF NOT EXISTS idx_visit_ids_vid ON visit_ids(vhash, day);
+CREATE TABLE IF NOT EXISTS visit_key (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  secret TEXT NOT NULL,
+  since TEXT NOT NULL
+);
 """
 
 

@@ -4,6 +4,9 @@
 - 같은 날 같은 사람(IP + 브라우저 정보)은 "방문자 1명"으로 한 번만 셉니다. 그 판단에 쓰는 값은
   IP를 그대로 두지 않고, 그날만 쓰는 무작위 소금(salt)과 섞어 되돌릴 수 없는 해시로만 남깁니다.
   소금과 해시는 이틀 뒤 지우므로, 지난 날의 방문 기록으로 누가 왔는지 거꾸로 알아낼 수 없습니다.
+- 여러 날에 걸쳐 같은 사람인지(30일 실제 방문자, 다시 온 사람)는 IP+브라우저 정보를 서버만 아는 비밀 키와 섞은
+  되돌릴 수 없는 값(visit_ids)으로 봅니다. IP 원문은 어디에도 남기지 않고, 이 값도 31일 뒤 지웁니다.
+  같은 휴대폰이라도 와이파이↔LTE처럼 IP가 바뀌면 다른 사람으로 잡히니 '대략'인 숫자입니다.
 - 남는 것은 날짜별 숫자(조회·방문자·로그인한 사장님 수)와 "어디서 왔는지"(검색·SNS 주소의 도메인,
   utm_source)뿐입니다.
 - 검색엔진·AI 크롤러·수집 도구는 사람이 아니므로 세지 않습니다.
@@ -13,6 +16,7 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import logging
 import secrets
 from contextlib import closing
@@ -77,6 +81,21 @@ def _salt(db, day: str) -> str:
     return db.execute("SELECT salt FROM visit_salts WHERE day = ?", (day,)).fetchone()["salt"]
 
 
+ID_KEEP_DAYS = 31  # visit_ids 를 남기는 날 수. '최근 30일 실제 방문자'에 필요한 만큼만.
+
+
+def _key(db) -> str:
+    row = db.execute("SELECT secret FROM visit_key WHERE id = 1").fetchone()
+    if row:
+        return row["secret"]
+    db.execute("INSERT OR IGNORE INTO visit_key(id, secret, since) VALUES (1, ?, ?)", (secrets.token_hex(32), today_kst()))
+    return db.execute("SELECT secret FROM visit_key WHERE id = 1").fetchone()["secret"]
+
+
+def _vid(key: str, ip: str, ua: str) -> str:
+    return hmac.new(key.encode(), f"{ip}|{ua}".encode(), hashlib.sha256).hexdigest()[:32]
+
+
 def record(request: Request) -> None:
     """첫 화면을 한 번 열었다고 기록한다. 실패해도 예외를 밖으로 내보내지 않는다."""
     try:
@@ -106,6 +125,13 @@ def record(request: Request) -> None:
                 # 같은 날 처음엔 둘러보다가 나중에 로그인한 사람: 로그인한 사장님으로도 한 번 센다
                 db.execute("UPDATE visit_seen SET member = 1 WHERE day = ? AND vhash = ?", (day, vhash))
                 db.execute("UPDATE visit_daily SET member_visitors = member_visitors + 1 WHERE day = ?", (day,))
+            # 여러 날 비교용: 비밀 키로 섞은 값. 같은 날 같은 사람은 한 줄.
+            vid = _vid(_key(db), security.client_ip(request), ua)
+            db.execute("INSERT OR IGNORE INTO visit_ids(day, vhash, member) VALUES (?, ?, ?)", (day, vid, member))
+            if member:
+                db.execute("UPDATE visit_ids SET member = 1 WHERE day = ? AND vhash = ?", (day, vid))
+            id_cutoff = (datetime.now(KST) - timedelta(days=ID_KEEP_DAYS)).strftime("%Y-%m-%d")
+            db.execute("DELETE FROM visit_ids WHERE day < ?", (id_cutoff,))
             # 이틀 지난 소금·해시는 지운다(숫자만 남김)
             cutoff = (datetime.now(KST) - timedelta(days=2)).strftime("%Y-%m-%d")
             db.execute("DELETE FROM visit_seen WHERE day < ?", (cutoff,))
@@ -181,11 +207,41 @@ def summary(db, days: int = 30) -> dict:
         {"key": "returned", "label": "다음 날 이후 다시 로그인", "count": returned},
     ]
 
+    # 여러 날에 걸친 같은 사람(visit_ids, 최근 31일만 있음)
+    key_row = db.execute("SELECT since FROM visit_key WHERE id = 1").fetchone()
+    ids_since = key_row["since"] if key_row else None
+    days_of: dict[str, set[str]] = {}
+    for r in db.execute("SELECT day, vhash AS vid FROM visit_ids"):
+        days_of.setdefault(r["vid"], set()).add(r["day"])
+
+    def unique(n: int) -> dict:
+        a = span[-n] if n <= len(span) else _days(n)[0]
+        seen = [ds for ds in days_of.values() if any(d >= a for d in ds)]
+        return {"days": n, "people": len(seen),
+                "returning": sum(1 for ds in seen if sum(1 for d in ds if d >= a) >= 2)}
+
+    kept_days = {d for ds in days_of.values() for d in ds}
+    returning_by_day: dict[str, int] = {}
+    for ds in days_of.values():
+        for d in ds:
+            # 그날 온 사람 중, 그 전 30일 안에 한 번이라도 왔던 사람
+            lo = (datetime.strptime(d, "%Y-%m-%d") - timedelta(days=30)).strftime("%Y-%m-%d")
+            if any(lo <= x < d for x in ds):
+                returning_by_day[d] = returning_by_day.get(d, 0) + 1
+
+    def returning_on(d: str):
+        # 기록이 남아 있는 날만 숫자를 준다(그 밖은 None → 화면에 '–').
+        # 지워진 날 이전 방문은 알 수 없으니, 오래된 날일수록 조금 적게 잡힐 수 있다.
+        if not ids_since or d < ids_since or d not in kept_days:
+            return None
+        return returning_by_day.get(d, 0)
+
     series = []
     for d in span:
         v = visit_rows.get(d, {})
         series.append({"day": d, "signups": signup_by_day.get(d, 0), "visitors": v.get("visitors", 0),
-                       "views": v.get("views", 0), "member_visitors": v.get("member_visitors", 0)})
+                       "views": v.get("views", 0), "member_visitors": v.get("member_visitors", 0),
+                       "returning": returning_on(d)})
 
     return {
         "days": days,
@@ -205,6 +261,10 @@ def summary(db, days: int = 30) -> dict:
             "period": visits_between(start, today, "visitors"),
             "period_views": visits_between(start, today, "views"),
             "period_members": visits_between(start, today, "member_visitors"),
+            "period30": visits_between(_days(30)[0], today, "visitors"),  # days < 30 이면 기간 밖이라 일부만
+            "people_since": ids_since,
+            "people_7": unique(7),
+            "people_30": unique(30),
         },
         "sources": sources,
         "funnel": funnel,

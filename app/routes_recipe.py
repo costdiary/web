@@ -396,12 +396,19 @@ def _confirm(body: RecipeConfirmIn, user: dict, db):
             if ing["unit_kind"] != kind:
                 allowed = "/".join(units.UI_UNITS[ing["unit_kind"]])
                 raise HTTPException(400, f"'{ln.name}': 연결한 식자재 '{ing['name']}'은(는) {allowed} 단위로 입력해야 합니다.")
-        prepared.append((ln, unit, kind, ing))
+        pack_unit = None
+        if ln.pack_price is not None:
+            pack_unit = units.canon_unit(ln.pack_unit)
+            if pack_unit is None or not ln.pack_size:
+                raise HTTPException(400, f"'{ln.name}': 산 양과 단위를 확인해 주세요.")
+            if units.to_base(ln.pack_size, pack_unit)[0] != kind:
+                raise HTTPException(400, f"'{ln.name}': 산 단위와 1인분 단위가 맞지 않아요(무게는 g/kg, 부피는 ml/L, 개수는 개).")
+        prepared.append((ln, unit, kind, ing, pack_unit))
 
     created = 0
     with transaction(db):
         items = []
-        for ln, unit, kind, ing in prepared:
+        for ln, unit, kind, ing, pack_unit in prepared:
             if ing is None:
                 ing = db.execute("SELECT * FROM ingredients WHERE user_id = ? AND name = ?", (uid, ln.name)).fetchone()
                 if ing is not None and ing["unit_kind"] != kind:
@@ -414,6 +421,8 @@ def _confirm(body: RecipeConfirmIn, user: dict, db):
                 )
                 ing = db.execute("SELECT * FROM ingredients WHERE id = ?", (cur.lastrowid,)).fetchone()
                 created += 1
+                if pack_unit:
+                    services.apply_price(db, uid, ing, ln.pack_size, pack_unit, ln.pack_price, "manual", ts=now_iso())
             services.save_alias(db, uid, ln.alias or ln.name, ing["id"])
             items.append(MenuItemIn(ingredient_id=ing["id"], qty=ln.qty, unit=unit, estimated=ln.estimated,
                                     qty_low=ln.qty_low, qty_high=ln.qty_high))
@@ -432,7 +441,7 @@ def _confirm(body: RecipeConfirmIn, user: dict, db):
 def _contribute(name: str, prepared) -> None:
     """양을 직접 확인(추정 표시를 지운)한 줄이 대부분일 때만 참고 레시피 DB 에 쌓습니다. 실패해도 메뉴 저장에는 영향이 없습니다."""
     try:
-        rows = [(ln, unit, kind) for ln, unit, kind, _ in prepared]
+        rows = [(ln, unit, kind) for ln, unit, kind, *_ in prepared]
         if len(rows) < 3 or sum(1 for ln, _, _ in rows if not ln.estimated) < 0.7 * len(rows):
             return  # 모델의 추정 그대로인 값은 되먹임이 되므로 쌓지 않습니다.
         lines = []

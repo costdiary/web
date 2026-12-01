@@ -85,27 +85,28 @@ function onboarding() {
     toast('예시 식당의 식자재 14개와 메뉴 5개를 넣었습니다.');
     refreshRoute();
   }));
+  const other = (href, title, sub, btn) => h('li', null, h('a', { class: 'row', href },
+    h('div', { class: 'row-main' }, h('span', { class: 'row-title' }, title), h('div', { class: 'row-sub' }, sub)),
+    h('span', { class: 'btn ghost sm' }, btn)));
   return h('section', { class: 'sheet' },
     emptyBlock({
-      title: '처음이시군요. 어디서부터 볼까요?',
-      text: '식자재 단가와 메뉴 구성이 들어가야 원가율이 계산됩니다. 가장 빠른 방법을 고르세요.',
+      title: '처음이시군요. 메뉴 하나부터 해 봐요',
+      text: '메뉴 이름을 고르고 재료를 얼마에 샀는지만 적으면, 한 그릇에 얼마 남는지 바로 나와요.',
     }),
-    h('ul', { class: 'rows', style: 'margin-top:8px' },
-      h('li', null, h('div', { class: 'row' },
-        h('div', { class: 'row-main' }, h('span', { class: 'row-title' }, '예시 데이터로 둘러보기'),
-          h('div', { class: 'row-sub' }, '가상의 한식당 메뉴 5개, 식자재 14개가 한 번에 들어가요. 마음에 안 들면 그냥 지우면 됩니다.')), seed)),
-      h('li', null, h('a', { class: 'row', href: '#/invoice' },
-        h('div', { class: 'row-main' }, h('span', { class: 'row-title' }, '거래명세서 사진으로 시작'),
-          h('div', { class: 'row-sub' }, '사진에 찍힌 품목과 단가를 그대로 식자재로 등록해 드려요.')), h('span', { class: 'btn ghost sm' }, '올리기'))),
-      h('li', null, h('a', { class: 'row', href: '#/import' },
-        h('div', { class: 'row-main' }, h('span', { class: 'row-title' }, '쓰던 앱·엑셀에서 가져오기'),
-          h('div', { class: 'row-sub' }, '쓰던 단가표나 레시피 파일, 그대로 올리면 옮겨 드립니다.')), h('span', { class: 'btn ghost sm' }, '가져오기'))),
-      h('li', null, h('a', { class: 'row', href: '#/menus/photo' },
-        h('div', { class: 'row-main' }, h('span', { class: 'row-title' }, '요리 사진으로 메뉴 만들기'),
-          h('div', { class: 'row-sub' }, '재료 양을 몰라도 괜찮아요. 사진만 보고 어림잡아 초안을 잡아 드립니다.')), h('span', { class: 'btn ghost sm' }, '사진 올리기'))),
-      h('li', null, h('a', { class: 'row', href: '#/ingredients' },
-        h('div', { class: 'row-main' }, h('span', { class: 'row-title' }, '식자재부터 직접 등록'),
-          h('div', { class: 'row-sub' }, '구매 규격과 가격만 넣으면 kg·L·개당 단가는 계산해 드려요.')), h('span', { class: 'btn ghost sm' }, '등록')))));
+    h('a', { class: 'ob-main', href: '#/start' },
+      h('div', { class: 'row-main' }, h('span', { class: 'row-title' }, h('b', null, '메뉴 하나 원가 내보기')),
+        h('div', { class: 'row-sub' }, '3분이면 돼요. 김치찌개, 제육볶음처럼 메뉴 이름으로 시작해요.')),
+      h('span', { class: 'btn sm' }, '시작')),
+    h('details', { class: 'ob-more' },
+      h('summary', { class: 'small' }, '다른 방법으로 시작하기'),
+      h('ul', { class: 'rows', style: 'margin-top:8px' },
+        h('li', null, h('div', { class: 'row' },
+          h('div', { class: 'row-main' }, h('span', { class: 'row-title' }, '예시 식당으로 둘러보기'),
+            h('div', { class: 'row-sub' }, '가상의 한식당 메뉴 5개, 식자재 14개가 한 번에 들어가요. 마음에 안 들면 그냥 지우면 됩니다.')), seed)),
+        other('#/invoice', '거래명세서 사진으로 시작', '사진에 찍힌 품목과 단가를 그대로 식자재로 등록해 드려요.', '올리기'),
+        other('#/import', '쓰던 앱, 엑셀에서 가져오기', '쓰던 단가표나 레시피 파일, 그대로 올리면 옮겨 드립니다.', '가져오기'),
+        other('#/menus/photo', '요리 사진으로 메뉴 만들기', '재료 양을 몰라도 괜찮아요. 사진만 보고 어림잡아 초안을 잡아 드립니다.', '사진 올리기'),
+        other('#/ingredients', '식자재부터 직접 등록', '구매 규격과 가격만 넣으면 kg, L, 개당 단가는 계산해 드려요.', '등록'))));
 }
 
 function todayLabel() {

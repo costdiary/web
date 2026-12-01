@@ -3,6 +3,7 @@
    허용 전의 방문은 서버의 운영 현황(방문자 수)에만 잡힌다. */
 import { app } from './core.js';
 import { initAnalytics, page } from './analytics.js';
+import './firstsrc.js';
 
 (async () => {
   try {

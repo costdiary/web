@@ -147,7 +147,7 @@ def unusable_password_hash() -> str:
     return hash_password(secrets.token_urlsafe(32))
 
 
-def oauth_user(db, provider: str, provider_uid: str, email: str | None) -> dict:
+def oauth_user(db, provider: str, provider_uid: str, email: str | None, source: str | None = None) -> dict:
     """제공자 계정으로 기존 연결을 찾거나, 같은 이메일의 기존 가입을 연결하거나, 새로 가입시킨다."""
     row = db.execute(
         "SELECT u.* FROM oauth_accounts o JOIN users u ON u.id = o.user_id "
@@ -167,10 +167,10 @@ def oauth_user(db, provider: str, provider_uid: str, email: str | None) -> dict:
         trial_end = (datetime.now(timezone.utc) + timedelta(days=36500)).strftime(ISO)
         placeholder_email = email or f"{provider}-{provider_uid}@oauth.wongaenote.local"
         cur = db.execute(
-            "INSERT INTO users(email, pw_hash, store_name, trial_ends_at, created_at, identity_required, email_verified_at) "
-            "VALUES (?,?,?,?,?,?,?)",
+            "INSERT INTO users(email, pw_hash, store_name, trial_ends_at, created_at, identity_required, email_verified_at, "
+            "signup_source) VALUES (?,?,?,?,?,?,?,?)",
             (placeholder_email, unusable_password_hash(), "", trial_end, now_iso(), int(identity.enabled()),
-             now_iso() if email else None),
+             now_iso() if email else None, source),
         )
         uid = cur.lastrowid
     db.execute(

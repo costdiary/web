@@ -3,6 +3,7 @@ import { h, api, app, field, openDialog, busy, errMsg, toast } from './core.js';
 import { openDataNotice, openTerms } from './legal.js';
 import { identityBox } from './identity.js';
 import { mailProof } from './mailproof.js';
+import { firstSource } from './firstsrc.js';
 
 const SOCIAL_LABEL = { kakao: '카카오로 계속하기', naver: '네이버로 계속하기', google: '구글로 계속하기' };
 
@@ -26,7 +27,7 @@ function socialButtons() {
   const on = Object.keys(SOCIAL_LABEL).filter((p) => provs[p]);
   if (!on.length) return null;
   return h('div', { class: 'social-row' },
-    on.map((p) => h('a', { class: `btn block ghost social-${p}`, href: `/api/auth/oauth/${p}` }, SOCIAL_LABEL[p])),
+    on.map((p) => h('a', { class: `btn block ghost social-${p}`, href: `/api/auth/oauth/${p}?src=${encodeURIComponent(firstSource())}` }, SOCIAL_LABEL[p])),
     h('p', { class: 'hint', style: 'text-align:center;margin:12px 0' }, '또는 이메일로'));
 }
 
@@ -190,7 +191,7 @@ export function openSignup({ onDone, verified = null, prefill = {} } = {}) {
     if (ivField && !ivResult) { err.show('휴대폰 본인인증을 먼저 해 주세요.'); return; }
     await busy(submit, async () => {
       try {
-        await api('/api/auth/signup', { method: 'POST', body: { email: email.value, password: pw.value, store_name: store.value, code: code ? code.value : '', identity_verification_id: ivResult ? ivResult.verification_id : '', email_code: emailCode ? emailCode.value() : '' } });
+        await api('/api/auth/signup', { method: 'POST', body: { email: email.value, password: pw.value, store_name: store.value, code: code ? code.value : '', identity_verification_id: ivResult ? ivResult.verification_id : '', email_code: emailCode ? emailCode.value() : '', source: firstSource() } });
       } catch (e) { err.show(errMsg(e)); return; }
       dlg.close();
       if (onDone) await onDone();

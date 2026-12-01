@@ -2546,3 +2546,32 @@ a.id-term-name:hover { text-decoration: underline; }
 .ad-cp .btn-row { align-items: center; }
 .ad-cp-in { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 8px; }
 @media (max-width: 560px) { .ad-cp-in { grid-template-columns: 1fr; } }
+
+/* 처음 시작: 메뉴 하나 원가 내보기(quickstart.js) */
+.qs-lines { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.qs-line { border: 1px solid var(--rule-2); border-radius: var(--r); padding: 10px 12px; background: var(--sheet); display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; min-width: 0; }
+.qs-line.is-off { opacity: .55; }
+.qs-line.is-off .qs-buy { display: none; }
+.qs-line-h { display: flex; align-items: center; gap: 8px; }
+.qs-line-h b { flex: 1 1 auto; }
+.qs-cost { font-weight: 600; font-size: .9em; white-space: nowrap; }
+.qs-drop { min-width: 44px; min-height: 36px; border: 0; background: transparent; color: var(--ink-3, inherit); font: inherit; font-size: 1.2em; cursor: pointer; border-radius: var(--r); }
+.qs-line.is-off .qs-drop { font-size: .85em; }
+.qs-drop:hover, .qs-drop:focus-visible { background: var(--blue-soft); }
+.qs-buy { display: flex; align-items: center; gap: 6px; }
+.qs-lab { font-size: .85em; color: var(--ink-3, inherit); width: 2.4em; flex: none; }
+.qs-u { font-size: .85em; flex: none; }
+.qs-buy .input { width: 4.2em; min-width: 0; padding-left: 8px; padding-right: 8px; flex: 0 1 auto; font-size: 1.0625rem; }
+.qs-buy .input[aria-label$="산 양"] { width: 3.2em; }
+.qs-buy .input[aria-label$="(원)"] { width: auto; flex: 1 1 6em; }
+.qs-buy .select { width: auto; min-width: 0; flex: none; padding-right: 28px; }
+.qs-sale { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.qs-sale .input { width: 9em; }
+.qs-result { margin-top: 14px; display: grid; gap: 6px; }
+.qs-big { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--rule-2); }
+.qs-big b { font-size: 1.35em; }
+.qs-neg { color: var(--red); }
+.qs-warn { color: var(--amber); }
+.ob-main { display: flex; align-items: center; gap: 12px; padding: 14px 16px; margin-top: 10px; border-radius: var(--r); background: var(--blue-soft); border: 1px solid var(--blue); color: var(--ink); text-decoration: none; }
+.ob-main .row-title { font-size: 1.05em; }
+.ob-more { margin-top: 14px; }

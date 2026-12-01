@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 
-from . import auth, config, email_verify, identity, mail_guard, mailer, market, notifications, oauth, security, services
+from . import auth, config, email_verify, identity, mail_guard, mailer, market, notifications, oauth, security, services, visits
 from .db import ISO, get_db, now_iso, parse_iso, transaction
 from .deps import current_user
 from .routes_market import market_me_summary
@@ -20,6 +20,7 @@ from .schemas import (
 )
 
 OAUTH_STATE_COOKIE = "oauth_state"
+OAUTH_SRC_COOKIE = "oauth_src"  # 소셜 가입일 때 처음 들어온 경로를 콜백까지 들고 가는 10분짜리 쿠키
 
 router = APIRouter(prefix="/api")
 
@@ -159,8 +160,10 @@ def signup(body: SignupIn, request: Request, response: Response, db=Depends(get_
             except identity.IdentityError as e:
                 raise HTTPException(e.status, str(e))
         cur = db.execute(
-            "INSERT INTO users(email, pw_hash, store_name, trial_ends_at, created_at, email_verified_at) VALUES (?,?,?,?,?,?)",
-            (email, pw_hash, body.store_name.strip(), trial_end, now_iso(), now_iso() if need_email_code else None),
+            "INSERT INTO users(email, pw_hash, store_name, trial_ends_at, created_at, email_verified_at, signup_source) "
+            "VALUES (?,?,?,?,?,?,?)",
+            (email, pw_hash, body.store_name.strip(), trial_end, now_iso(), now_iso() if need_email_code else None,
+             visits.clean_source(body.source)),
         )
         if need_identity:
             identity.attach(db, iv["id"], cur.lastrowid)
@@ -314,13 +317,17 @@ def login(body: LoginIn, request: Request, response: Response, db=Depends(get_db
 
 
 @router.get("/auth/oauth/{provider}")
-def oauth_start(provider: str):
+def oauth_start(provider: str, src: str = ""):
     if provider not in oauth.PROVIDERS or not oauth.client_id(provider):
         raise HTTPException(404, "지원하지 않는 로그인 방법입니다.")
     state = oauth.new_state()
     resp = RedirectResponse(oauth.authorize_url(provider, state), status_code=302)
     resp.set_cookie(
         OAUTH_STATE_COOKIE, state, max_age=600, httponly=True, samesite="lax",
+        secure=config.env_bool("COOKIE_SECURE"), path="/",
+    )
+    resp.set_cookie(
+        OAUTH_SRC_COOKIE, visits.clean_source(src[:80]), max_age=600, httponly=True, samesite="lax",
         secure=config.env_bool("COOKIE_SECURE"), path="/",
     )
     return resp
@@ -345,7 +352,8 @@ def oauth_callback(
         resp.delete_cookie(OAUTH_STATE_COOKIE, path="/")
         return resp
     with transaction(db):
-        user = auth.oauth_user(db, provider, provider_uid, email)
+        user = auth.oauth_user(db, provider, provider_uid, email,
+                               source=visits.clean_source(request.cookies.get(OAUTH_SRC_COOKIE)))
     token = auth.new_session(db, user["id"])
     security.audit("login_ok", user_id=user["id"], ip=ip, detail=provider)
     # 화면(analytics.js)이 GA4에 가입/로그인을 알릴 수 있게 표시만 붙인다. 개인정보는 없음(제공자 이름뿐).
@@ -354,6 +362,7 @@ def oauth_callback(
     flag = "joined" if is_new else "login"
     resp = RedirectResponse(f"{config.env_str('APP_BASE_URL').rstrip('/')}/?{flag}={provider}", status_code=302)
     resp.delete_cookie(OAUTH_STATE_COOKIE, path="/")
+    resp.delete_cookie(OAUTH_SRC_COOKIE, path="/")
     _set_cookie(resp, token)
     return resp
 

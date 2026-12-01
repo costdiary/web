@@ -25,6 +25,7 @@ class SignupIn(BaseModel):
     code: str = Field("", max_length=60)
     identity_verification_id: str = Field("", max_length=80)  # 본인인증을 켠 경우에만 필요(identity.py)
     email_code: str = Field("", max_length=12)  # 이메일 인증을 켠 경우에만 필요(email_verify.py)
+    source: str = Field("", max_length=80)  # 처음 들어온 경로(static/js/firstsrc.js). 운영 현황 '가입 경로'용
 
 
 class EmailCodeIn(BaseModel):
@@ -164,6 +165,10 @@ class RecipeLineIn(Base):
     qty_low: Optional[float] = Field(None, gt=0, le=1_000_000)
     qty_high: Optional[float] = Field(None, gt=0, le=1_000_000)
     estimated: bool = True
+    # 처음 시작 화면(#/start)에서 산 가격을 같이 적은 경우. 새로 만드는 식자재에만 첫 가격으로 넣는다.
+    pack_size: Optional[float] = Field(None, gt=0, le=1_000_000)
+    pack_unit: str = Field("", max_length=10)
+    pack_price: Optional[float] = Field(None, gt=0, le=1_000_000_000)
 
 
 class RecipeConfirmIn(Base):

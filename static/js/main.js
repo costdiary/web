@@ -1,7 +1,7 @@
 /* 앱 시작: 로그인 확인 → 소개 화면 또는 앱 틀 + 화면 전환 */
 import { h, $, api, app, bus, refreshMe, icon, toast, errMsg, ApiError, openDialog } from './core.js';
 import { skeleton, emptyBlock } from './ui.js';
-import { renderLanding } from './landing.js?v=24';
+import { renderLanding } from './landing.js?v=25';
 import * as dashboard from './dashboard.js';
 import * as ingredients from './ingredients.js';
 import * as menus from './menus.js';
@@ -28,6 +28,8 @@ import { MARKET_ENABLED, setMarketEnabled, ORDERS_ENABLED, setOrdersEnabled, DON
 import { openResetPassword, openSignup } from './auth.js';
 import { consumeIdentityReturn, identityBox } from './identity.js';
 import * as help from './help.js';
+import * as quickstart from './quickstart.js';
+import './firstsrc.js';
 
 const root = document.getElementById('app');
 let token = 0;
@@ -58,6 +60,7 @@ function getRoutes() {
     { re: /^#\/menus\/photo\/?$/, tab: '#/menus', title: '사진으로 메뉴 만들기', run: (box) => recipe.render(box) },
     { re: /^#\/menus\/map\/?$/, tab: '#/menus', nav: '#/menus/map', title: '재료 연결표', run: (box) => menuMap.render(box) },
     { re: /^#\/menus\/ideas\/?$/, tab: '#/menus', nav: '#/menus/ideas', title: '메뉴 추천', run: (box) => menuIdeas.render(box) },
+    { re: /^#\/start\/?$/, tab: '#/menus', title: '메뉴 하나 원가 내보기', run: (box) => quickstart.render(box) },
     { re: /^#\/menus\/new\/?$/, tab: '#/menus', title: '새 메뉴', run: (box) => menus.renderEditor(box, null) },
     { re: /^#\/menus\/(\d+)\/?$/, tab: '#/menus', title: '메뉴 수정', run: (box, m) => menus.renderEditor(box, Number(m[1])) },
     { re: /^#\/preps\/?$/, tab: '#/menus', nav: '#/preps', title: '미리 만든 재료', run: (box) => preps.renderList(box) },

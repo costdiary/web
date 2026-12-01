@@ -235,6 +235,17 @@ export async function renderStats(box) {
       dayTable(s.series, v.tracking_since),
       dayBars('날짜별 가입', s.series, 'signups', '명'),
       h('section', { class: 'sheet' },
+        h('div', { class: 'sheet-h' }, h('h2', null, '어디서 와서 가입했나요'), h('span', { class: 'sub' }, `최근 ${s.days}일 가입 기준`)),
+        (s.signup_sources || []).length
+          ? h('ul', { class: 'rows' }, s.signup_sources.map((r) => h('li', null, h('div', { class: 'row' },
+            h('div', { class: 'row-main' }, h('span', { class: 'row-title' }, r.label),
+              h('div', { class: 'row-sub' }, `그중 식자재까지 넣은 사람 ${nf.format(r.used)}명`)),
+            h('div', { class: 'row-end' }, `${nf.format(r.signups)}명`)))))
+          : h('p', { class: 'muted' }, '아직 이 기간에 가입한 사람이 없어요.'),
+        h('p', { class: 'hint', style: 'margin-top:10px' },
+          '처음 들어온 곳을 30일 동안 기억했다가 가입할 때 함께 저장해요. 다른 날 다시 와서 가입해도 처음 경로로 잡혀요. ',
+          '"기록 전 가입"은 이 기능을 올리기 전에 가입한 계정이에요. 카카오톡 같은 앱 안에서 누른 링크는 경로가 안 넘어와 직접 입력으로 잡힐 수 있으니, 링크 끝에 ?utm_source=threads 처럼 붙여 주세요.')),
+      h('section', { class: 'sheet' },
         h('div', { class: 'sheet-h' }, h('h2', null, '어디서 왔나요'), h('span', { class: 'sub' }, `최근 ${s.days}일 방문자 기준`)),
         s.sources.length
           ? h('ul', { class: 'rows' }, s.sources.map((r) => h('li', null, h('div', { class: 'row' },

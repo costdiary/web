@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import re
 import logging
 import secrets
 from contextlib import closing
@@ -69,6 +70,43 @@ def _source(request: Request) -> str:
     if host.startswith("m."):
         host = host[2:]
     return host[:60]
+
+
+_SRC_OK = re.compile(r"[^a-z0-9._-]")
+
+
+def clean_source(raw: str | None) -> str:
+    """화면이 보낸 '처음 들어온 경로'를 저장해도 되는 모양으로. 사이트 이름·utm 값만 남기고, 없으면 'direct'."""
+    s = _SRC_OK.sub("", (raw or "").strip().lower())[:60]
+    if s.startswith("www."):
+        s = s[4:]
+    return s or "direct"
+
+
+# 가입 경로를 사람이 읽는 이름으로 묶는다. 앞에서부터 처음 맞는 것(gemini.google.com 은 구글보다 먼저).
+_SRC_GROUPS = (
+    ("AI 검색", ("chatgpt", "openai", "perplexity", "claude.ai", "gemini", "copilot", "wrtn")),
+    ("쓰레드", ("threads",)),
+    ("인스타그램", ("instagram",)),
+    ("페이스북", ("facebook", "fb.")),
+    ("유튜브", ("youtube", "youtu.be")),
+    ("네이버", ("naver",)),
+    ("다음", ("daum",)),
+    ("카카오톡", ("kakao",)),
+    ("구글", ("google",)),
+    ("빙", ("bing",)),
+)
+
+
+def source_label(src: str | None) -> str:
+    if src is None:
+        return "기록 전 가입"
+    if src == "direct":
+        return "직접 입력, 즐겨찾기"
+    for label, keys in _SRC_GROUPS:
+        if any(k in src for k in keys):
+            return label
+    return src
 
 
 def _salt(db, day: str) -> str:
@@ -161,7 +199,7 @@ def summary(db, days: int = 30) -> dict:
     week_start = span[-7]
 
     # 가입자(사장님 계정). created_at 은 UTC 라 한국 날짜로 바꿔서 센다.
-    users = db.execute("SELECT id, created_at FROM users").fetchall()
+    users = db.execute("SELECT id, created_at, signup_source FROM users").fetchall()
     social = {r["user_id"]: r["provider"] for r in db.execute("SELECT user_id, MIN(provider) AS provider FROM oauth_accounts GROUP BY user_id")}
     signup_by_day: dict[str, int] = {}
     method: dict[str, int] = {}
@@ -198,6 +236,19 @@ def summary(db, days: int = 30) -> dict:
     returned = db.execute(
         "SELECT COUNT(DISTINCT u.id) FROM users u JOIN sessions s ON s.user_id = u.id "
         "WHERE u.created_at >= ? AND julianday(s.created_at) - julianday(u.created_at) >= 1", (start_utc,)).fetchone()[0]
+    # 가입 경로: 이 기간에 가입한 사장님을 경로별로 묶고, 그중 식자재를 1개 이상 넣은(실제로 써 본) 사람도 센다.
+    used = {r[0] for r in db.execute(
+        "SELECT DISTINCT u.id FROM users u JOIN ingredients t ON t.user_id = u.id WHERE u.created_at >= ?", (start_utc,))}
+    by_src: dict[str, dict] = {}
+    for u in users:
+        if (u["created_at"] or "") < start_utc:
+            continue
+        label = source_label(u["signup_source"])
+        row = by_src.setdefault(label, {"label": label, "signups": 0, "used": 0})
+        row["signups"] += 1
+        row["used"] += 1 if u["id"] in used else 0
+    signup_sources = sorted(by_src.values(), key=lambda r: (-r["signups"], r["label"]))
+
     funnel = [
         {"key": "visitors", "label": "방문자", "count": sum(r["visitors"] for r in visit_rows.values())},
         {"key": "signup", "label": "가입", "count": new_users},
@@ -267,6 +318,7 @@ def summary(db, days: int = 30) -> dict:
             "people_30": unique(30),
         },
         "sources": sources,
+        "signup_sources": signup_sources,
         "funnel": funnel,
         "series": series,
     }

@@ -582,7 +582,7 @@ export function renderLanding(root, onAuth) {
               h('p', { class: 'lp-price-head' }, '체험판도, 개수 제한도, 기간도 없습니다'),
               h('p', null, DONATE_ENABLED
                 ? '원가다이어리의 모든 기능은 무료입니다. 광고와 후원으로만 운영되기 때문에 사장님은 아무 비용 없이 사용하실 수 있습니다.'
-                : '원가다이어리의 모든 기능은 무료입니다. 사장님은 아무 비용 없이 사용하실 수 있습니다.'),
+                : '원가다이어리의 모든 기능은 무료입니다. 운영비는 사장님 화면을 가리지 않는 광고, 제휴로 마련하고, 가게 데이터는 팔지 않습니다.'),
               cta('시작하기', 'is-accent is-lg')),
             h('ul', { class: 'lp-price-r' },
               h('li', null, icon('check', 18), '식자재·메뉴 등록 개수 제한 없음'),

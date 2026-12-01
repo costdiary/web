@@ -864,7 +864,8 @@ def connect() -> sqlite3.Connection:
 #     SQLite는 CHECK를 고칠 수 없어 preps 표를 새로 만들어 옮긴다(다른 표가 preps를 가리키므로 그동안만
 #     외래 키 검사를 끈다). ingredients.unit_label: '개' 대신 보여 줄 말(장·국자·개). 비어 있으면 '개'.
 # 26: 쿠팡 파트너스 링크(affiliate_links) — 새 표라 SCHEMA의 CREATE TABLE IF NOT EXISTS로 적용됨. 번호만 올린다.
-SCHEMA_VERSION = 26
+# 27: users.signup_source — 가입할 때 처음 들어온 경로(쓰레드, 네이버 등). 운영 현황 '가입 경로'용.
+SCHEMA_VERSION = 27
 
 
 def _columns(conn: sqlite3.Connection, table: str) -> set[str]:
@@ -1031,6 +1032,9 @@ def migrate(conn: sqlite3.Connection) -> None:
                 conn.execute("ALTER TABLE preps_v25 RENAME TO preps")
                 if conn.execute("PRAGMA foreign_key_check").fetchone():
                     raise RuntimeError("preps 표를 옮기는 중 연결이 깨졌습니다.")
+        if conn.execute("PRAGMA user_version").fetchone()[0] < 27:
+            if "signup_source" not in _columns(conn, "users"):
+                conn.execute("ALTER TABLE users ADD COLUMN signup_source TEXT")
         conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         conn.execute("COMMIT")
     except BaseException:

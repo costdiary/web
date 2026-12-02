@@ -106,6 +106,7 @@ def test_share_images_exist():
 def test_google_search_console_verification_tag():
     # 구글 서치 콘솔 소유 확인(URL 접두어 속성). 지우면 서치 콘솔 확인이 풀린다.
     assert '<meta name="google-site-verification" content="QmUOVdTK9b9-jFluD5OaLgMmxPDYIrHWNC1UXkKVSLg">' in c.get("/").text
+    assert '<meta name="naver-site-verification" content="522c2244a05893fe822dfd1922b54453cfac08ec">' in c.get("/").text
 
 
 def _faq_pairs(html: str):

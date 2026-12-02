@@ -1,7 +1,7 @@
 /* 앱 시작: 로그인 확인 → 소개 화면 또는 앱 틀 + 화면 전환 */
 import { h, $, api, app, bus, refreshMe, icon, toast, errMsg, ApiError, openDialog } from './core.js';
 import { skeleton, emptyBlock } from './ui.js';
-import { renderLanding } from './landing.js?v=25';
+import { renderLanding } from './landing.js?v=26';
 import * as dashboard from './dashboard.js';
 import * as ingredients from './ingredients.js';
 import * as menus from './menus.js';
@@ -30,6 +30,8 @@ import { consumeIdentityReturn, identityBox } from './identity.js';
 import * as help from './help.js';
 import * as quickstart from './quickstart.js';
 import './firstsrc.js';
+import * as journey from './journey.js';
+import * as activity from './activity.js';
 
 const root = document.getElementById('app');
 let token = 0;
@@ -92,6 +94,8 @@ function getRoutes() {
     ...(DONATE_ENABLED ? [{ re: /^#\/donate(?:\/|\?.*)?$/, tab: '#/more', nav: '#/donate', title: '후원하기', run: (box) => donate.render(box) }] : []),
     // 사이드바에는 안 보이고, 운영자가 주소를 직접 쳐서 들어가는 화면(권한은 서버가 막음).
     { re: /^#\/admin\/stats\/?$/, tab: '#/admin/stats', title: '운영 현황', run: (box) => admin.renderStats(box) },
+    { re: /^#\/admin\/journey\/?$/, tab: '#/admin/journey', title: '가입 전 이탈', run: (box) => admin.renderJourney(box) },
+    { re: /^#\/admin\/activity\/?$/, tab: '#/admin/activity', title: '로그인 후 클릭', run: (box) => admin.renderActivity(box) },
     { re: /^#\/admin\/feedback\/?$/, tab: '#/admin/feedback', title: '개선사항 요청', run: (box) => admin.renderFeedback(box) },
     { re: /^#\/admin\/users\/?$/, tab: '#/admin/users', title: '사장님 계정', run: (box) => admin.renderUsers(box) },
     { re: /^#\/admin\/users\/(\d+)\/?$/, tab: '#/admin/users', title: '계정 상세', run: (box, m) => admin.renderUser(box, Number(m[1])) },
@@ -147,6 +151,7 @@ async function route() {
   for (const d of document.querySelectorAll('dialog[open]')) d.close();
   document.title = `${r.title} · 원가다이어리`;
   gaPage(hash, document.title);
+  activity.page(hash);
   for (const a of document.querySelectorAll('.tab')) {
     if (a.dataset.tab === r.tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   }
@@ -229,19 +234,28 @@ async function boot() {
   }
   if (!app.me) {
     document.title = '원가다이어리 · 식당 원가계산기, 메뉴 원가율·영수증 관리 무료 앱';
+    // 로그아웃하고 돌아온 탭은 이미 가입한 사장님이라 이탈 추적을 다시 켜지 않는다
+    if (!loggedOutHere) { journey.start(); journey.step('view', '/', { now: true }); }
     renderLanding(root, boot);
     gaPage('/');
     await finishIdentityReturn(ivReturn);
     return;
   }
+  journey.finishSocial(); // 소셜로 막 가입·로그인하고 돌아왔으면 그 방문 기록을 마무리
+  journey.stop();
+  activity.start();
   await finishIdentityReturn(ivReturn);
   renderShell();
   await route();
   maybeRequireIdentity();
 }
 
+let loggedOutHere = false;
+
 function leaveApp(message) {
   token += 1;
+  loggedOutHere = true;
+  activity.stop();
   notifPage.stopPolling();
   notifPage.setUnread(0);
   app.me = null;

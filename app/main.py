@@ -9,8 +9,9 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 
-from . import __version__, affiliate, config, market, security, routes_account, routes_channels, routes_data, routes_import, routes_breakeven, routes_recipe, routes_sales, routes_area, routes_labor, routes_market, routes_payments, routes_ws, routes_preps, routes_orders, routes_donations, routes_identity, routes_admin, routes_notifications, routes_menu_map, visits
+from . import __version__, affiliate, config, market, security, routes_account, routes_channels, routes_data, routes_import, routes_breakeven, routes_recipe, routes_sales, routes_area, routes_labor, routes_market, routes_payments, routes_ws, routes_preps, routes_orders, routes_donations, routes_identity, routes_admin, routes_notifications, routes_menu_map, visits, journey, activity, auth
 from .config import ROOT, load_env_file
 from .db import connect, init_db, transaction
 
@@ -260,6 +261,40 @@ def guide(slug: str, request: Request):
         return PlainTextResponse("찾는 글이 없습니다.", status_code=404)
     visits.record(request)
     return FileResponse(GUIDE_DIR / f"{slug}.html", headers={"Cache-Control": "public, max-age=600"})
+
+
+@app.post("/api/journey", include_in_schema=False)
+async def journey_track(request: Request):
+    """가입 전 이탈 추적(journey.py). 화면이 몇 초마다 모아서 보낸다. 무엇을 받든 204 로 답한다."""
+    try:
+        payload = await request.json()
+    except Exception:
+        payload = None
+    if isinstance(payload, dict):
+        await run_in_threadpool(journey.record, request, payload)
+    return Response(status_code=204)
+
+
+@app.post("/api/activity", include_in_schema=False)
+async def activity_track(request: Request):
+    """로그인한 사장님의 화면 이동·클릭 기록(activity.py). 로그인 안 했거나 값이 이상하면 조용히 버리고 204."""
+    try:
+        payload = await request.json()
+    except Exception:
+        payload = None
+    if isinstance(payload, dict):
+        await run_in_threadpool(_activity_save, request, payload.get("events"))
+    return Response(status_code=204)
+
+
+def _activity_save(request: Request, events) -> None:
+    conn = connect()
+    try:
+        user = auth.user_for_token(conn, request.cookies.get(auth.COOKIE_NAME))
+        if user:
+            activity.record(conn, user["id"], events)
+    finally:
+        conn.close()
 
 
 @app.get("/healthz")

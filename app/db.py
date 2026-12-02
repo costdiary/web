@@ -809,6 +809,42 @@ CREATE TABLE IF NOT EXISTS visit_key (
   secret TEXT NOT NULL,
   since TEXT NOT NULL
 );
+-- 가입 전 이탈 추적(journey.py, 운영자 화면 #/admin/journey). sid 는 화면이 탭마다 만든 무작위 번호(쿠키 아님)이고
+-- IP·브라우저 정보 원문·이메일은 남기지 않는다. 가입해도 계정과 잇지 않는다. 90일 지나면 지운다.
+CREATE TABLE IF NOT EXISTS journeys (
+  sid TEXT PRIMARY KEY,
+  day TEXT NOT NULL,
+  started_at TEXT NOT NULL,
+  last_at TEXT NOT NULL,
+  entry TEXT NOT NULL DEFAULT '/',
+  source TEXT NOT NULL DEFAULT 'direct',
+  device TEXT NOT NULL DEFAULT 'pc',
+  stage INTEGER NOT NULL DEFAULT 0,
+  scroll INTEGER NOT NULL DEFAULT 0,
+  signed_up INTEGER NOT NULL DEFAULT 0,
+  logged_in INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_journeys_day ON journeys(day);
+CREATE INDEX IF NOT EXISTS idx_journeys_started ON journeys(started_at);
+CREATE TABLE IF NOT EXISTS journey_steps (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  sid TEXT NOT NULL,
+  step TEXT NOT NULL,
+  detail TEXT NOT NULL DEFAULT '',
+  at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_journey_steps_sid ON journey_steps(sid, id);
+-- 로그인한 사장님의 화면 이동·클릭 기록(activity.py, 운영자 화면 #/admin/activity). 입력한 값은 남기지 않는다. 90일 뒤 지운다.
+CREATE TABLE IF NOT EXISTS user_activity (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  at TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('page', 'click')),
+  route TEXT NOT NULL,
+  label TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_user_activity_user ON user_activity(user_id, id);
+CREATE INDEX IF NOT EXISTS idx_user_activity_at ON user_activity(at);
 """
 
 
@@ -865,7 +901,8 @@ def connect() -> sqlite3.Connection:
 #     외래 키 검사를 끈다). ingredients.unit_label: '개' 대신 보여 줄 말(장·국자·개). 비어 있으면 '개'.
 # 26: 쿠팡 파트너스 링크(affiliate_links) — 새 표라 SCHEMA의 CREATE TABLE IF NOT EXISTS로 적용됨. 번호만 올린다.
 # 27: users.signup_source — 가입할 때 처음 들어온 경로(쓰레드, 네이버 등). 운영 현황 '가입 경로'용.
-SCHEMA_VERSION = 27
+# 28: 가입 전 이탈 추적(journeys, journey_steps), 로그인 후 화면 이동·클릭 기록(user_activity) — 새 표라 SCHEMA의 CREATE TABLE IF NOT EXISTS로 적용됨. 번호만 올린다.
+SCHEMA_VERSION = 28
 
 
 def _columns(conn: sqlite3.Connection, table: str) -> set[str]:

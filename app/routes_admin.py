@@ -14,7 +14,7 @@ import secrets
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from .db import get_db, now_iso, transaction
-from . import affiliate, auth, mail_guard, security, visits
+from . import activity, affiliate, auth, journey, mail_guard, security, visits
 from .deps import current_admin
 from .schemas import AffiliateLinkIn, FeedbackUpdateIn
 
@@ -70,6 +70,24 @@ def site_stats(days: int = 30, admin: dict = Depends(current_admin), db=Depends(
     out["feedback_new"] = db.execute("SELECT COUNT(*) FROM feedback WHERE status = 'new'").fetchone()[0]
     out["mail"] = mail_guard.stats(db)
     return out
+
+
+@router.get("/journey")
+def journey_stats(days: int = 7, only: str = "dropped", admin: dict = Depends(current_admin), db=Depends(get_db)):
+    """가입 전 이탈: 세션별로 어디까지 갔다가 멈췄는지(journey.py)."""
+    return journey.summary(db, days, only)
+
+
+@router.get("/activity")
+def activity_stats(days: int = 7, admin: dict = Depends(current_admin), db=Depends(get_db)):
+    """로그인한 사장님이 어떤 화면을 보고 무엇을 눌렀는지(activity.py)."""
+    return activity.summary(db, days)
+
+
+@router.get("/users/{uid}/activity")
+def user_activity(uid: int, limit: int = 300, admin: dict = Depends(current_admin), db=Depends(get_db)):
+    _user_or_404(db, uid)
+    return activity.for_user(db, uid, limit)
 
 
 # ---------------------------------------------------------------- 사장님 계정 찾기·관리

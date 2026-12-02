@@ -5,6 +5,7 @@
    실제 시세나 실제 정산 금액이 아니므로 화면에도 '예시'라고 적는다. 스타일은 static/landing.css(.lp 아래). */
 import { h, app, n0, n1, roundUp100, icon, DONATE_ENABLED } from './core.js';
 import { openSignup, openLogin } from './auth.js';
+import { step as jx, watchSections } from './journey.js';
 import { openDataNotice, openTerms } from './legal.js';
 import { openCookieSettings } from './analytics.js';
 import { feedbackForm } from './feedback.js';
@@ -188,7 +189,8 @@ function productTour() {
 }
 
 /* ─── 계산 데모 1: 메뉴 원가 ─── */
-function slider({ id, label, min, max, step, value, fmt, onInput }) {
+function slider({ id, label, min, max, step, value, fmt, onInput: onInput0 }) {
+  const onInput = (v) => { jx('demo', label); onInput0(v); };
   const out = h('output', { class: 'lp-num', for: id }, fmt(value));
   const input = h('input', { type: 'range', id, min, max, step, value, class: 'lp-range' });
   const fillTrack = () => input.style.setProperty('--p', `${((input.value - min) / (max - min)) * 100}%`);
@@ -395,6 +397,7 @@ function showcase() {
   };
   const go = (i, focus) => {
     if (i === active) return;
+    jx('demo', `탭 ${tabs[i].label}`);
     btns[active].setAttribute('aria-selected', 'false'); btns[active].tabIndex = -1; panels[active].hidden = true;
     active = i;
     btns[active].setAttribute('aria-selected', 'true'); btns[active].tabIndex = 0; panels[active].hidden = false;
@@ -438,7 +441,7 @@ function startSteps() {
   const seg = h('div', { class: 'lp-seg is-center', role: 'radiogroup', 'aria-label': '시작 방법' },
     [['receipt', '영수증·명세서로'], ['excel', '쓰던 엑셀로']].map(([k, label]) => {
       const b = h('button', { type: 'button', role: 'radio', 'aria-checked': String(k === way) }, label);
-      b.addEventListener('click', () => { way = k; seg.querySelectorAll('button').forEach((x) => x.setAttribute('aria-checked', String(x === b))); paint(); });
+      b.addEventListener('click', () => { jx('steps_tab', k); way = k; seg.querySelectorAll('button').forEach((x) => x.setAttribute('aria-checked', String(x === b))); paint(); });
       return b;
     }));
   paint();
@@ -461,6 +464,7 @@ function faqList() {
   const items = FAQ.map(([q, a], i) => h('details', { class: 'lp-faq-item', hidden: i >= 5 },
     h('summary', null, h('span', null, q), h('span', { class: 'lp-faq-ic', 'aria-hidden': 'true' })),
     h('p', null, a)));
+  items.forEach((d, i) => d.addEventListener('toggle', () => { if (d.open) jx('faq', FAQ[i][0].slice(0, 40)); }));
   const more = h('button', { class: 'lp-link is-more', type: 'button' }, `질문 ${FAQ.length - 5}개 더 보기`);
   more.addEventListener('click', () => { items.forEach((d) => { d.hidden = false; }); more.remove(); items[5].querySelector('summary').focus(); });
   return h('div', { class: 'lp-faq' }, items, more);
@@ -484,13 +488,17 @@ function socialLine(pub) {
 /* ─── 페이지 ─── */
 export function renderLanding(root, onAuth) {
   const pub = app.pub || {};
-  const start = () => openSignup({ onDone: () => { launchConfetti(); onAuth(); } });
-  const login = () => openLogin({ onDone: onAuth });
+  const start = (where) => () => {
+    jx('signup_open', where, { once: false });
+    openSignup({ onDone: () => { launchConfetti(); onAuth(); } });
+  };
+  const login = () => { jx('login_open', '', { once: false }); openLogin({ onDone: onAuth }); };
   const jump = (id) => (e) => {
     e.preventDefault();
+    jx('nav', id.replace('lp-', ''));
     document.getElementById(id)?.scrollIntoView({ behavior: REDUCED() ? 'auto' : 'smooth', block: 'start' });
   };
-  const cta = (label, cls = 'is-primary is-lg') => h('button', { class: `lp-btn ${cls}`, type: 'button', onclick: start }, label);
+  const cta = (label, cls = 'is-primary is-lg', where = '') => h('button', { class: `lp-btn ${cls}`, type: 'button', onclick: start(where) }, label);
 
   const tour = productTour();
   const show = showcase();
@@ -508,20 +516,20 @@ export function renderLanding(root, onAuth) {
       h('div', { class: 'lp-top-act' },
         h('a', { class: 'lp-top-guide', href: '/guide' }, '안내 글'),
         h('button', { class: 'lp-btn is-ghost is-sm', type: 'button', onclick: login }, '로그인'),
-        h('button', { class: 'lp-btn is-primary is-sm', type: 'button', onclick: start }, '회원가입'))));
+        h('button', { class: 'lp-btn is-primary is-sm', type: 'button', onclick: start('위쪽 회원가입') }, '회원가입'))));
 
   const page = h('div', { class: 'lp' },
     top,
     h('main', { id: 'main' },
       /* 히어로 */
-      h('section', { class: 'lp-hero', 'aria-labelledby': 'lp-hero-t' },
+      h('section', { class: 'lp-hero', 'aria-labelledby': 'lp-hero-t', 'data-jx': 'hero' },
         h('div', { class: 'lp-wrap lp-hero-in' },
           h('div', { class: 'lp-hero-copy' },
             h('p', { class: 'lp-eyebrow rv' }, '식당·카페 사장님을 위한 원가 계산기'),
             h('h1', { id: 'lp-hero-t', class: 'rv' }, '흩어진 원가를', h('br'), h('span', { class: 'lp-hl' }, '한곳에서'), ' 정리하세요'),
             h('p', { class: 'lp-lead rv' }, '엑셀로 계산하던 원가, 이제 영수증·거래명세서만 입력하면 메뉴별로 바로 계산해 드려요.'),
             h('div', { class: 'lp-cta-row rv' },
-              cta('시작하기'),
+              cta('시작하기', undefined, '맨 위 시작하기'),
               h('a', { class: 'lp-btn is-ghost is-lg lp-hide-m', href: '#lp-features', onclick: jump('lp-features') }, '직접 계산해 보기')),
             h('ul', { class: 'lp-proof rv' },
               h('li', null, icon('check', 16), '모든 기능 무료'),
@@ -530,7 +538,7 @@ export function renderLanding(root, onAuth) {
           h('div', { class: 'lp-hero-art rv' }, tour))),
 
       /* 공감 */
-      h('section', { class: 'lp-sec', 'aria-labelledby': 'lp-pain-t' },
+      h('section', { class: 'lp-sec', 'aria-labelledby': 'lp-pain-t', 'data-jx': 'pain' },
         h('div', { class: 'lp-wrap' },
           h('div', { class: 'lp-sec-h rv' },
             h('h2', { id: 'lp-pain-t' }, '이런 고민, 해보신 적 있으신가요?')),
@@ -545,7 +553,7 @@ export function renderLanding(root, onAuth) {
               h('p', null, c)))))),
 
       /* 기능 쇼케이스 */
-      h('section', { class: 'lp-sec is-tint', id: 'lp-features', 'aria-labelledby': 'lp-feat-t' },
+      h('section', { class: 'lp-sec is-tint', id: 'lp-features', 'aria-labelledby': 'lp-feat-t', 'data-jx': 'features' },
         h('div', { class: 'lp-wrap' },
           h('div', { class: 'lp-sec-h rv' },
             h('h2', { id: 'lp-feat-t' }, '숫자를 직접 바꿔 보세요'),
@@ -553,7 +561,7 @@ export function renderLanding(root, onAuth) {
           h('div', { class: 'rv' }, show))),
 
       /* 시작 방법 */
-      h('section', { class: 'lp-sec', id: 'lp-start', 'aria-labelledby': 'lp-start-t' },
+      h('section', { class: 'lp-sec', id: 'lp-start', 'aria-labelledby': 'lp-start-t', 'data-jx': 'start' },
         h('div', { class: 'lp-wrap' },
           h('div', { class: 'lp-sec-h rv' },
             h('h2', { id: 'lp-start-t' }, '이렇게 시작해요'),
@@ -561,7 +569,7 @@ export function renderLanding(root, onAuth) {
           h('div', { class: 'rv' }, startSteps()))),
 
       /* 하는 일·안 하는 일 */
-      h('section', { class: 'lp-sec is-tint', 'aria-labelledby': 'lp-scope-t' },
+      h('section', { class: 'lp-sec is-tint', 'aria-labelledby': 'lp-scope-t', 'data-jx': 'scope' },
         h('div', { class: 'lp-wrap' },
           h('div', { class: 'lp-sec-h rv' },
             h('h2', { id: 'lp-scope-t' }, '단가와 원가율, 이것만 제대로'),
@@ -573,7 +581,7 @@ export function renderLanding(root, onAuth) {
               ['재고 수량 관리', '발주·주문', 'POS·배달앱 자동 연동', '세금계산서 발행'].map((t) => h('li', null, icon('x', 16), t))))))),
 
       /* 가격 */
-      h('section', { class: 'lp-sec', id: 'lp-price', 'aria-labelledby': 'lp-price-t' },
+      h('section', { class: 'lp-sec', id: 'lp-price', 'aria-labelledby': 'lp-price-t', 'data-jx': 'price' },
         h('div', { class: 'lp-wrap' },
           h('div', { class: 'lp-price rv' },
             h('div', { class: 'lp-price-l' },
@@ -583,7 +591,7 @@ export function renderLanding(root, onAuth) {
               h('p', null, DONATE_ENABLED
                 ? '원가다이어리의 모든 기능은 무료입니다. 광고와 후원으로만 운영되기 때문에 사장님은 아무 비용 없이 사용하실 수 있습니다.'
                 : '원가다이어리의 모든 기능은 무료입니다. 운영비는 사장님 화면을 가리지 않는 광고, 제휴로 마련하고, 가게 데이터는 팔지 않습니다.'),
-              cta('시작하기', 'is-accent is-lg')),
+              cta('시작하기', 'is-accent is-lg', '가격 시작하기')),
             h('ul', { class: 'lp-price-r' },
               h('li', null, icon('check', 18), '식자재·메뉴 등록 개수 제한 없음'),
               h('li', null, icon('check', 18), '가격 이력과 원가 알림'),
@@ -592,7 +600,7 @@ export function renderLanding(root, onAuth) {
               h('li', null, icon('check', 18), h('span', null, '명세서 사진 자동 인식 - 테스트중(월한도 5회)', h('small', null, '결과가 부정확할 수 있어 등록 전에 꼭 확인해 주세요'))))))),
 
       /* 자주 묻는 질문 */
-      h('section', { class: 'lp-sec is-tint', id: 'lp-faq', 'aria-labelledby': 'lp-faq-t' },
+      h('section', { class: 'lp-sec is-tint', id: 'lp-faq', 'aria-labelledby': 'lp-faq-t', 'data-jx': 'faq' },
         h('div', { class: 'lp-wrap lp-faq-wrap' },
           h('div', { class: 'lp-sec-h is-left rv' },
             h('h2', { id: 'lp-faq-t' }, '자주 묻는 질문'),
@@ -600,17 +608,17 @@ export function renderLanding(root, onAuth) {
           h('div', { class: 'rv' }, faqList()))),
 
       /* 마지막 권유 + 개선사항 요청 */
-      h('section', { class: 'lp-sec lp-final', 'aria-labelledby': 'lp-final-t' },
+      h('section', { class: 'lp-sec lp-final', 'aria-labelledby': 'lp-final-t', 'data-jx': 'final' },
         h('div', { class: 'lp-wrap' },
           h('div', { class: 'lp-final-in rv' },
             h('h2', { id: 'lp-final-t' }, '오늘 받은 명세서 한 장으로', h('br'), '시작해 보세요'),
             h('p', null, socialLine(pub)),
-            h('div', { class: 'lp-cta-row is-center' }, cta('시작하기', 'is-accent is-lg'))),
-          h('details', { class: 'lp-lead-box rv' },
+            h('div', { class: 'lp-cta-row is-center' }, cta('시작하기', 'is-accent is-lg', '맨 아래 시작하기'))),
+          h('details', { class: 'lp-lead-box rv', ontoggle: (e) => { if (e.currentTarget.open) jx('feedback_open'); } },
             h('summary', null, h('span', null, h('b', null, '개선사항 요청'), ' 있었으면 하는 기능, 불편한 점을 알려 주세요'), h('span', { class: 'lp-faq-ic', 'aria-hidden': 'true' })),
             feedbackForm({ btnClass: 'lp-btn is-primary', formClass: 'lp-form', page: 'landing' }))))),
 
-    h('footer', { class: 'lp-foot' },
+    h('footer', { class: 'lp-foot', 'data-jx': 'foot' },
       h('div', { class: 'lp-wrap lp-foot-in' },
         h('span', { class: 'lp-brand is-sm' }, logo(), pub.business_name && pub.business_name !== '원가다이어리' ? h('span', null, pub.business_name) : null),
         pub.contact_email ? h('a', { href: `mailto:${pub.contact_email}` }, pub.contact_email) : null,
@@ -627,7 +635,7 @@ export function renderLanding(root, onAuth) {
 
     /* 모바일: 스크롤하면 아래에 붙는 가입 버튼 */
     h('div', { class: 'lp-dock', 'aria-hidden': 'true' },
-      h('button', { class: 'lp-btn is-primary is-lg', type: 'button', tabindex: '-1', onclick: start }, '시작하기')));
+      h('button', { class: 'lp-btn is-primary is-lg', type: 'button', tabindex: '-1', onclick: start('휴대폰 아래 고정 버튼') }, '시작하기')));
 
   root.replaceChildren(page);
 
@@ -651,6 +659,7 @@ export function renderLanding(root, onAuth) {
     new IntersectionObserver(([e]) => { heroOut = !e.isIntersecting; sync(); }).observe(hero.querySelector('.lp-cta-row'));
     new IntersectionObserver(([e]) => { finalIn = e.isIntersecting; sync(); }).observe(final);
     spotlight(page);
+    watchSections(page);
   });
 }
 

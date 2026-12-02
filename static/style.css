@@ -2575,3 +2575,22 @@ a.id-term-name:hover { text-decoration: underline; }
 .ob-main { display: flex; align-items: center; gap: 12px; padding: 14px 16px; margin-top: 10px; border-radius: var(--r); background: var(--blue-soft); border: 1px solid var(--blue); color: var(--ink); text-decoration: none; }
 .ob-main .row-title { font-size: 1.05em; }
 .ob-more { margin-top: 14px; }
+
+/* 가입 전 이탈(#/admin/journey), 로그인 후 클릭(#/admin/activity) */
+.ad-pill.is-done { background: var(--blue-soft); color: var(--blue-2); }
+.ad-js-list { list-style: none; display: grid; gap: 0; }
+.ad-js-list > li { border-bottom: 1px solid var(--rule); }
+.ad-js-list > li:last-child { border-bottom: 0; }
+.ad-js > summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: auto auto 1fr; gap: 4px 10px; align-items: center; padding: 10px 0; }
+.ad-js > summary::-webkit-details-marker { display: none; }
+.ad-js-time { font-variant-numeric: tabular-nums; font-size: 0.875rem; color: var(--ink-2); }
+.ad-js-exit { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.ad-js-meta { grid-column: 1 / -1; }
+.ad-js-steps { list-style: none; display: grid; gap: 4px; margin: 0 0 12px; padding: 8px 12px; background: var(--sheet-2); border-radius: var(--r-sm); font-size: 0.875rem; }
+.ad-js-steps li { display: grid; grid-template-columns: 5.5em 1fr; gap: 8px; }
+.ad-js-sec { font-variant-numeric: tabular-nums; }
+.ad-act { list-style: none; display: grid; gap: 6px; font-size: 0.875rem; }
+.ad-act li { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; padding: 4px 0; border-bottom: 1px solid var(--rule); }
+.ad-act li:last-child { border-bottom: 0; }
+.ad-act-t { font-variant-numeric: tabular-nums; min-width: 6.5em; }
+.ad-act-u { font-weight: 600; }

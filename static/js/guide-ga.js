@@ -4,6 +4,7 @@
 import { app } from './core.js';
 import { initAnalytics, page } from './analytics.js';
 import './firstsrc.js';
+import * as journey from './journey.js';
 
 (async () => {
   try {
@@ -12,4 +13,14 @@ import './firstsrc.js';
   } catch { return; }
   initAnalytics(app.pub, { banner: false });
   page(location.pathname, document.title);
+  // 가입 전 이탈 추적: 로그인 안 한 방문자만. 안내 글을 읽고 시작하기로 넘어가는지, 계산기를 써 봤는지.
+  if (!app.pub.logged_in) {
+    journey.start();
+    journey.step('view', location.pathname, { now: true });
+    document.addEventListener('click', (e) => {
+      const a = e.target instanceof Element ? e.target.closest('a[href="/"]') : null;
+      if (a) journey.step('guide_cta', (a.textContent || '').trim().slice(0, 40), { now: true });
+    }, true);
+    document.addEventListener('input', () => journey.step('guide_calc'), { once: true });
+  }
 })();

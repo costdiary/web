@@ -106,7 +106,7 @@ function histList(history, it, onRemove) {
         class: 'hist-del', type: 'button', title: '이 가격 기록 삭제', 'aria-label': `${ymd(x.date)} 가격 기록 삭제`,
         onclick: () => onRemove(x),
       }, icon('trash', 18)) : null);
-    if (!canRemove) return h('li', null, body);
+    if (!canRemove) return h('li', { class: 'hist-li' }, body);
     const li = h('li', null, h('div', { class: 'hist-under', 'aria-hidden': 'true' }, icon('trash', 18), '삭제'), body);
     swipeToDelete(li, body, () => onRemove(x));
     return li;

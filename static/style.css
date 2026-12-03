@@ -499,6 +499,8 @@ a.row:hover, button.row:hover { background: var(--sheet-2); border-radius: var(-
 .hist li { display: grid; grid-template-columns: 5.6rem minmax(0, 1fr) auto; gap: 8px; padding: 6px 0; border-top: 1px solid var(--rule); font-size: 0.875rem; align-items: baseline; }
 .hist li:first-child { border-top: 0; }
 /* 지울 수 있는 이력: 줄 내용을 hist-row로 감싸 왼쪽으로 밀 수 있게 한다 */
+/* 지울 수 없는 이력(기록이 하나뿐이거나 읽기 전용)도 hist-row로 감싸므로 바깥 줄은 grid가 아니어야 한다 */
+.hist li.hist-li { display: block; padding: 0; }
 .hist.can-del li { display: block; position: relative; overflow: hidden; padding: 0; touch-action: pan-y; }
 .hist-row { display: grid; grid-template-columns: 5.6rem minmax(0, 1fr) auto; gap: 8px; padding: 6px 0; align-items: baseline; background: var(--sheet); position: relative; }
 .hist.can-del .hist-row { grid-template-columns: 5.6rem minmax(0, 1fr) auto auto; align-items: center; }

@@ -32,8 +32,8 @@ ENTRY_RE = re.compile(r"^/(?:guide(?:/[a-z0-9-]{1,40})?|about)?$")
 # 첫 화면 구역(위에서 아래 순서). 화면 id 는 landing.js 의 섹션과 맞춘다.
 SECTIONS = (
     ("hero", "맨 위(첫 화면)"),
-    ("pain", "이런 고민"),
     ("features", "계산해 보기"),
+    ("pain", "이런 고민"),
     ("start", "이렇게 시작해요"),
     ("scope", "하는 일, 안 하는 일"),
     ("price", "가격"),

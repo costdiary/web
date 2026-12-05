@@ -98,13 +98,12 @@ function badge(ratio) {
   return h('span', { class: `lp-stamp is-${s}` }, STATUS_LABEL[s]);
 }
 
-/* ─── 히어로: 실제 앱 화면으로 보는 '명세서 등록 → 원가 자동 계산' 과정 ───
+/* ─── 실제 앱 화면: 단가를 넣으면 메뉴 원가가 다시 계산되는 과정 ───
+   명세서 사진 자동 인식은 서버에서 꺼져 있을 수 있어(ocr_enabled) 사진 올리기 화면은 보여 주지 않는다.
    static/landing/step*.webp 는 실제 앱을 예시 가게 데이터로 돌려 휴대폰 크기(390px)로 찍은 화면이다.
    앱 화면이 바뀌면 다시 찍어야 한다: tools/capture_landing_shots.js */
 const TOUR = [
-  { img: 'step1-upload', t: '명세서 사진 올리기', d: '납품받은 거래명세서를 찍거나 앨범에서 골라요. 영수증은 직접 입력해도 돼요.' },
-  { img: 'step2-review', t: '읽은 내용 확인', d: '품목·규격·단가를 읽어 와 지난 단가와 비교해 보여 줘요. 틀린 칸은 바로 고칠 수 있어요.' },
-  { img: 'step3-apply', t: '한 번에 반영', d: '반영하면 그 재료가 들어간 메뉴의 원가가 모두 다시 계산돼요.' },
+  { img: 'step3-apply', t: '오른 단가 넣기', d: '영수증이나 명세서 단가를 넣으면 오른 만큼 보여 주고, 그 재료가 든 메뉴를 다시 계산해요.' },
   { img: 'step4-menus', t: '메뉴별 원가율 확인', d: '목표를 넘은 메뉴와, 목표에 맞추려면 받아야 할 판매가까지 보여 줘요.' },
 ];
 const TOUR_MS = 4800;
@@ -174,7 +173,7 @@ function productTour() {
   });
 
   const live = h('p', { class: 'sr', 'aria-live': 'polite' });
-  const el = h('div', { class: 'lp-tour', id: 'lp-tour', role: 'group', 'aria-label': '거래명세서를 등록하면 원가가 계산되는 과정(실제 앱 화면)' },
+  const el = h('div', { class: 'lp-tour', id: 'lp-tour', role: 'group', 'aria-label': '단가를 넣으면 메뉴 원가가 다시 계산되는 과정(실제 앱 화면)' },
     h('p', { class: 'lp-tour-kicker' }, h('span', { class: 'lp-live-dot' }), '실제 앱 화면'),
     phone,
     h('div', { class: 'lp-tour-steps' }, steps),
@@ -261,6 +260,7 @@ function demoDelivery() {
   const recLine = h('p', { class: 'lp-rec' });
   const verdict = h('p', { class: 'lp-verdict' });
 
+  const priceS = slider({ id: 'lp-dprice', label: '판매가', min: 8000, max: 13000, step: 500, value: state.price, fmt: won, onInput: (v) => setState({ price: v }) });
   const delivS = slider({ id: 'lp-deliv', label: '사장님 부담 배달비', min: 0, max: 4500, step: 100, value: deliv, fmt: won, onInput: (v) => { deliv = v; paint(); } });
   const seg = h('div', { class: 'lp-seg', role: 'radiogroup', 'aria-label': '판매 채널' },
     APPS.map((a) => {
@@ -275,6 +275,7 @@ function demoDelivery() {
     }));
 
   function paint() {
+    priceS.set(state.price);
     const sale = state.price;
     const cost = jeyukCost(state.pork).total;
     const vat = ch.key === 'store' ? 1 : 1.1;
@@ -316,7 +317,7 @@ function demoDelivery() {
         h('li', null, '정산서와 다르면 구간·요율을 직접 고쳐 쓰면 돼요'),
         h('li', null, '앱과 자동 연동하지는 않아요'))),
     h('div', { class: 'lp-panel' },
-      seg, delivS, rows,
+      seg, priceS, delivS, rows,
       h('div', { class: 'lp-net' }, h('span', null, '한 그릇 남는 돈'), netN),
       verdict, recLine,
       h('p', { class: 'lp-fine' }, '제육볶음 예시 · 공개 요율 기준(부가세 포함 매출) · 쿠폰·포장비 제외')));
@@ -378,8 +379,8 @@ function demoBreakeven() {
 /* ─── 기능 쇼케이스(탭) ─── */
 function showcase() {
   const tabs = [
-    { id: 'menu', ic: 'list', label: '메뉴 원가', make: demoMenu },
     { id: 'deliv', ic: 'trend', label: '배달 손익', make: demoDelivery },
+    { id: 'menu', ic: 'list', label: '메뉴 원가', make: demoMenu },
     { id: 'be', ic: 'home', label: '손익분기', make: demoBreakeven },
   ];
   let active = 0;
@@ -450,11 +451,11 @@ function startSteps() {
 
 /* ─── 자주 묻는 질문 ─── */
 const FAQ = [
-  ['정말 무료인가요?', '네. 식자재 단가 관리, 메뉴 원가 계산, 배달 손익, 손익분기, 엑셀 가져오기·내려받기 등 지금 있는 기능은 개수 제한 없이 모두 무료예요. 거래명세서 사진 자동 인식만 한 달 5회인데, 인식할 때마다 외부 API 비용이 나가기 때문이에요. 테스트중이라 결과가 부정확할 수 있고, 넘기면 직접 입력하면 돼요.'],
+  ['정말 무료인가요?', '네. 식자재 단가 관리, 메뉴 원가 계산, 배달 손익, 손익분기, 엑셀 가져오기·내려받기 등 지금 있는 기능은 개수 제한 없이 모두 무료예요.'],
+  ['가입 안 하고 써 볼 수 있나요?', '네. 이 화면의 계산기는 가입 없이 판매가와 배달비를 바꿔 보면 배달 한 그릇에 남는 돈이 바로 나와요. 내 가게 식자재와 메뉴를 저장하려면 이메일로 가입해야 하고, 가입하면 예시 가게 데이터로 먼저 둘러볼 수 있어요.'],
   ['쓰던 앱이나 엑셀 자료를 옮길 수 있나요?', '엑셀(.xlsx)과 CSV 파일을 올리면 제목 줄을 읽어 칸을 자동으로 맞추고, 저장하기 전에 미리 보여 드려요. 칸이 틀리면 직접 고를 수 있어요. 가격이 없는 식자재도 \'단가 없음\'으로 옮겨 두었다가 명세서로 채울 수 있어요.'],
   ['메뉴별 재료 양(g)을 몰라도 쓸 수 있나요?', '어림잡아 넣어 두고 단가만 먼저 넣어도 돼요. 나중에 실제로 계량한 값으로 고치면 원가율이 자동으로 다시 계산돼요.'],
   ['배달의민족·쿠팡이츠 수수료도 반영되나요?', '쓰는 앱을 켜고 구간·요율을 맞추면 메뉴마다 배달 한 건에 남는 돈과 배달용 권장 판매가를 계산해요. 앱과 연동하는 것이 아니라 공개된 안내를 바탕으로 한 기본값이라, 정산서와 다르면 직접 고쳐 쓰세요.'],
-  ['명세서 사진은 어디에 저장되나요?', '글자를 읽기 위해 사진을 Anthropic의 Claude API로 보내고, 잘못 읽었을 때 확인할 수 있도록 원가다이어리 서버에도 보관해요. 계정을 삭제하면 사진도 함께 삭제돼요. 반영하기 전에 모든 줄을 보여 드리고, 확인하고 누르기 전에는 아무것도 저장되지 않아요.'],
   ['명세서마다 식자재 이름이 달라요.', '비슷한 이름은 자동으로 연결하고, 못 찾은 이름은 한 번만 골라 주시면 다음부터 기억해요.'],
   ['수율은 어떻게 계산하나요?', '식자재마다 수율(다듬고 남는 비율)을 넣으면 실제로 쓰는 양 기준으로 계산해요. 수율이 90%이면 단가를 0.9로 나눈 값을 원가에 써요.'],
   ['그만 쓰고 싶어요.', '설정에서 계정을 삭제하면 입력한 식자재·메뉴·가격 이력이 모두 지워져요. 그 전에 엑셀(CSV)로 내려받아 둘 수 있어요.'],
@@ -525,17 +526,25 @@ export function renderLanding(root, onAuth) {
       h('section', { class: 'lp-hero', 'aria-labelledby': 'lp-hero-t', 'data-jx': 'hero' },
         h('div', { class: 'lp-wrap lp-hero-in' },
           h('div', { class: 'lp-hero-copy' },
-            h('p', { class: 'lp-eyebrow rv' }, '식당·카페 사장님을 위한 원가 계산기'),
-            h('h1', { id: 'lp-hero-t', class: 'rv' }, '흩어진 원가를', h('br'), h('span', { class: 'lp-hl' }, '한곳에서'), ' 정리하세요'),
-            h('p', { class: 'lp-lead rv' }, '엑셀로 계산하던 원가, 이제 영수증·거래명세서만 입력하면 메뉴별로 바로 계산해 드려요.'),
+            h('p', { class: 'lp-eyebrow rv' }, '배달하는 식당 사장님을 위한 원가 계산기'),
+            h('h1', { id: 'lp-hero-t', class: 'rv' }, '배달 한 그릇,', h('br'), h('span', { class: 'lp-hl' }, '수수료 떼면'), h('br'), '얼마 남나요?'),
+            h('p', { class: 'lp-lead rv' }, '배달앱 수수료, 배달비, 재료비까지 빼고 한 그릇에 실제로 남는 돈을 계산해 드려요. 가입 없이 바로 넣어 보세요.'),
             h('div', { class: 'lp-cta-row rv' },
-              cta('시작하기', undefined, '맨 위 시작하기'),
-              h('a', { class: 'lp-btn is-ghost is-lg lp-hide-m', href: '#lp-features', onclick: jump('lp-features') }, '직접 계산해 보기')),
+              h('a', { class: 'lp-btn is-primary is-lg', href: '#lp-features', onclick: jump('lp-features') }, '가입 없이 계산해 보기'),
+              cta('시작하기', 'is-ghost is-lg', '맨 위 시작하기')),
             h('ul', { class: 'lp-proof rv' },
               h('li', null, icon('check', 16), '모든 기능 무료'),
               h('li', null, icon('check', 16), '개수 제한 없음'),
-              h('li', null, icon('check', 16), '예시 가게로 먼저 둘러보기'))),
+              h('li', null, icon('check', 16), '가입하면 예시 가게로 둘러보기'))),
           h('div', { class: 'lp-hero-art rv' }, tour))),
+
+      /* 기능 쇼케이스 */
+      h('section', { class: 'lp-sec is-tint', id: 'lp-features', 'aria-labelledby': 'lp-feat-t', 'data-jx': 'features' },
+        h('div', { class: 'lp-wrap' },
+          h('div', { class: 'lp-sec-h rv' },
+            h('h2', { id: 'lp-feat-t' }, '가입 없이 바로 계산해 보세요'),
+            h('p', null, '판매가와 배달비를 바꾸면 한 그릇에 남는 돈이 바로 바뀌어요. 앱과 같은 계산식이에요.')),
+          h('div', { class: 'rv' }, show))),
 
       /* 공감 */
       h('section', { class: 'lp-sec', 'aria-labelledby': 'lp-pain-t', 'data-jx': 'pain' },
@@ -551,14 +560,6 @@ export function renderLanding(root, onAuth) {
               h('span', { class: 'lp-pain-ic' }, icon(ic, 22)),
               h('h3', null, q),
               h('p', null, c)))))),
-
-      /* 기능 쇼케이스 */
-      h('section', { class: 'lp-sec is-tint', id: 'lp-features', 'aria-labelledby': 'lp-feat-t', 'data-jx': 'features' },
-        h('div', { class: 'lp-wrap' },
-          h('div', { class: 'lp-sec-h rv' },
-            h('h2', { id: 'lp-feat-t' }, '숫자를 직접 바꿔 보세요'),
-            h('p', null, '앱과 같은 계산식으로 움직여요. 메뉴 원가에서 바꾼 값이 배달 손익과 손익분기까지 이어져요.')),
-          h('div', { class: 'rv' }, show))),
 
       /* 시작 방법 */
       h('section', { class: 'lp-sec', id: 'lp-start', 'aria-labelledby': 'lp-start-t', 'data-jx': 'start' },
@@ -596,8 +597,7 @@ export function renderLanding(root, onAuth) {
               h('li', null, icon('check', 18), '식자재·메뉴 등록 개수 제한 없음'),
               h('li', null, icon('check', 18), '가격 이력과 원가 알림'),
               h('li', null, icon('check', 18), '배달 손익·손익분기·직원 급여 계산'),
-              h('li', null, icon('check', 18), '언제든 엑셀(CSV)로 내려받기'),
-              h('li', null, icon('check', 18), h('span', null, '명세서 사진 자동 인식 - 테스트중(월한도 5회)', h('small', null, '결과가 부정확할 수 있어 등록 전에 꼭 확인해 주세요'))))))),
+              h('li', null, icon('check', 18), '언제든 엑셀(CSV)로 내려받기'))))),
 
       /* 자주 묻는 질문 */
       h('section', { class: 'lp-sec is-tint', id: 'lp-faq', 'aria-labelledby': 'lp-faq-t', 'data-jx': 'faq' },
@@ -611,7 +611,7 @@ export function renderLanding(root, onAuth) {
       h('section', { class: 'lp-sec lp-final', 'aria-labelledby': 'lp-final-t', 'data-jx': 'final' },
         h('div', { class: 'lp-wrap' },
           h('div', { class: 'lp-final-in rv' },
-            h('h2', { id: 'lp-final-t' }, '오늘 받은 명세서 한 장으로', h('br'), '시작해 보세요'),
+            h('h2', { id: 'lp-final-t' }, '메뉴 하나로', h('br'), '시작해 보세요'),
             h('p', null, socialLine(pub)),
             h('div', { class: 'lp-cta-row is-center' }, cta('시작하기', 'is-accent is-lg', '맨 아래 시작하기'))),
           h('details', { class: 'lp-lead-box rv', ontoggle: (e) => { if (e.currentTarget.open) jx('feedback_open'); } },

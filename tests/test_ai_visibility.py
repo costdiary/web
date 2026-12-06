@@ -148,3 +148,25 @@ def test_home_faq_schema_matches_visible_landing_faq():
     assert len(pairs) == 8
     for q, _ in pairs:
         assert f"'{q}'" in js, q
+
+
+def test_new_worry_guides_and_no_photo_promise():
+    for slug in ("breakeven-daily", "menu-price-increase"):
+        assert c.get(f"/guide/{slug}").status_code == 200
+        assert f"/guide/{slug}" in c.get("/llms.txt").text
+        assert f"/guide/{slug}" in c.get("/guide").text
+    # 명세서 사진 인식은 서버에서 꺼져 있어 공개 글에서 약속하지 않는다
+    for path in ("/llms.txt", "/about", "/guide/receipt-management", "/"):
+        assert "사진 자동 인식" not in c.get(path).text, path
+        assert "사진을 올리면" not in c.get(path).text, path
+
+
+def test_indexnow_key_and_only_on_production(monkeypatch):
+    from app import indexnow
+    from app.main import sitemap_urls
+    assert c.get(f"/{indexnow.KEY}.txt").text == indexnow.KEY
+    monkeypatch.delenv("APP_BASE_URL", raising=False)
+    assert indexnow.notify_if_changed("https://mycostdiary.com", sitemap_urls()) is False
+    p = indexnow.payload("https://mycostdiary.com", sitemap_urls())
+    assert p["host"] == "mycostdiary.com" and p["keyLocation"].endswith(f"/{indexnow.KEY}.txt")
+    assert "https://mycostdiary.com/guide/breakeven-daily" in p["urlList"]

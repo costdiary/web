@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Red
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
-from . import __version__, affiliate, config, market, security, routes_account, routes_channels, routes_data, routes_import, routes_breakeven, routes_recipe, routes_sales, routes_area, routes_labor, routes_market, routes_payments, routes_ws, routes_preps, routes_orders, routes_donations, routes_identity, routes_admin, routes_notifications, routes_menu_map, visits, journey, activity, auth
+from . import __version__, affiliate, config, market, security, routes_account, routes_channels, routes_data, routes_import, routes_breakeven, routes_recipe, routes_sales, routes_area, routes_labor, routes_market, routes_payments, routes_ws, routes_preps, routes_orders, routes_donations, routes_identity, routes_admin, routes_notifications, routes_menu_map, visits, journey, activity, auth, indexnow
 from .config import ROOT, load_env_file
 from .db import connect, init_db, transaction
 
@@ -72,6 +72,7 @@ async def lifespan(app: FastAPI):
             market.recompute_all(db)
     except Exception:
         logging.getLogger(__name__).exception("signal recompute failed")
+    indexnow.notify_if_changed(security.site_url(), sitemap_urls())
     yield
 
 
@@ -195,16 +196,18 @@ def robots():
 GUIDE_DIR = STATIC_DIR / "guide"
 # static/guide/<이름>.html → 마지막으로 고친 날. 새 안내 글을 넣거나 내용을 고치면 여기도 고친다(사이트맵 lastmod로 실림).
 GUIDES = {
-    "no-profit": "2026-11-28",
+    "no-profit": "2026-12-06",
     "delivery-profit": "2026-11-28",
+    "breakeven-daily": "2026-12-06",
+    "menu-price-increase": "2026-12-06",
     "cost-calculator": "2026-11-28",
     "restaurant-cost": "2026-11-28",
     "menu-cost-rate": "2026-11-28",
-    "receipt-management": "2026-11-28",
+    "receipt-management": "2026-12-06",
 }
 # 안내 글 목록(/guide)과 원가다이어리 소개(/about). 사이트맵에 함께 싣는다.
-PAGES = {"guide": ("guide/index.html", "2026-11-28"), "about": ("about.html", "2026-11-28")}
-HOME_UPDATED = "2026-11-28"
+PAGES = {"guide": ("guide/index.html", "2026-12-06"), "about": ("about.html", "2026-12-06")}
+HOME_UPDATED = "2026-12-06"
 
 
 @app.get("/llms.txt", include_in_schema=False)
@@ -213,11 +216,20 @@ def llms_txt():
     return FileResponse(STATIC_DIR / "llms.txt", media_type="text/plain; charset=utf-8", headers={"Cache-Control": "public, max-age=3600"})
 
 
-@app.get("/sitemap.xml", include_in_schema=False)
-def sitemap():
+def sitemap_urls() -> list[tuple[str, str]]:
     base = security.site_url()
     urls = [(f"{base}/", HOME_UPDATED)] + [(f"{base}/{k}", d) for k, (_, d) in PAGES.items()]
-    urls += [(f"{base}/guide/{g}", d) for g, d in GUIDES.items()]
+    return urls + [(f"{base}/guide/{g}", d) for g, d in GUIDES.items()]
+
+
+@app.get(f"/{indexnow.KEY}.txt", include_in_schema=False)
+def indexnow_key():
+    return PlainTextResponse(indexnow.KEY)
+
+
+@app.get("/sitemap.xml", include_in_schema=False)
+def sitemap():
+    urls = sitemap_urls()
     body = "".join(f"<url><loc>{u}</loc><lastmod>{d}</lastmod></url>" for u, d in urls)
     xml = f'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{body}</urlset>'
     return Response(xml, media_type="application/xml", headers={"Cache-Control": "public, max-age=3600"})

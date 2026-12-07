@@ -1,5 +1,5 @@
 /* 앱 시작: 로그인 확인 → 소개 화면 또는 앱 틀 + 화면 전환 */
-import { h, $, api, app, bus, refreshMe, icon, toast, errMsg, ApiError, openDialog } from './core.js';
+import { h, $, api, app, bus, refreshMe, icon, toast, errMsg, ApiError, openDialog, invoiceEntry } from './core.js';
 import { skeleton, emptyBlock } from './ui.js';
 import { renderLanding } from './landing.js?v=27';
 import * as dashboard from './dashboard.js';
@@ -40,6 +40,7 @@ let token = 0;
 // MARKET_ENABLED가 그때의(항상 꺼진) 기본값으로 굳어 버리기 때문에, 쓰는 시점(로그인 이후)마다 다시 계산한다.
 //
 // 휴대폰 아래 메뉴는 엄지로 누르기 좋은 5칸으로 고정한다: 매일 쓰는 홈·식자재·명세서·메뉴와 나머지를 모은 '전체'.
+// 가운데 칸은 사진 자동 인식이 꺼져 있으면 '단가 넣기'(직접 입력)로 바뀐다(core.js invoiceEntry).
 // (예전에는 매출관리·도매마켓·후원·설정까지 7~9칸이라 390px 화면에서 '설정'이 밖으로 밀렸다.)
 // PC 왼쪽 메뉴는 공간이 넉넉하니 more.js의 분류(원가·매출·손익·더 보기)를 그대로 다 보여 준다.
 // 도매마켓은 원가다이어리와 다른 서비스라 이 앱에는 화면이 없다(설정의 '도매마켓 연결'에서 링크로만 간다).
@@ -48,7 +49,7 @@ function getTabs() {
   return [
     ['#/', '홈', 'home', 'tab'],
     ['#/ingredients', '식자재', 'box', 'tab'],
-    ['#/invoice', '명세서', 'camera', 'tab tab-main'],
+    ['#/invoice', invoiceEntry().tab, invoiceEntry().ic, 'tab tab-main'],
     ['#/menus', '메뉴', 'list', 'tab'],
     ['#/more', '전체', 'grid', 'tab'],
   ];
@@ -68,7 +69,7 @@ function getRoutes() {
     { re: /^#\/preps\/?$/, tab: '#/menus', nav: '#/preps', title: '미리 만든 재료', run: (box) => preps.renderList(box) },
     { re: /^#\/preps\/new\/?$/, tab: '#/menus', nav: '#/preps', title: '미리 만든 재료 추가', run: (box) => preps.renderEditor(box, null) },
     { re: /^#\/preps\/(\d+)\/?$/, tab: '#/menus', nav: '#/preps', title: '미리 만든 재료 고치기', run: (box, m) => preps.renderEditor(box, Number(m[1])) },
-    { re: /^#\/invoice\/?$/, tab: '#/invoice', title: '거래명세서', run: (box) => invoice.render(box) },
+    { re: /^#\/invoice\/?$/, tab: '#/invoice', title: invoiceEntry().title, run: (box) => invoice.render(box) },
     { re: /^#\/settings\/?$/, tab: '#/more', nav: '#/settings', title: '설정', run: (box) => settings.render(box) },
     { re: /^#\/import\/?$/, tab: '#/more', nav: '#/import', title: '가져오기', run: (box) => importer.render(box) },
     { re: /^#\/more\/?$/, tab: '#/more', title: '전체 메뉴', run: (box) => more.render(box) },

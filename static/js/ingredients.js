@@ -1,7 +1,7 @@
 /* 식자재: 목록·검색, 추가/수정 대화상자(단가 계산, 가격 이력, 쓰는 메뉴) */
 import {
   h, api, app, field, numInput, selectOf, comboSelect, parseNum, n0, n3, nPrice, ago, ymd, daysSince, openDialog, confirmDialog,
-  busy, toast, errMsg, UNIT, UI_UNITS, ALL_UNITS, DISPLAY, icon, refreshRoute, fill,
+  busy, toast, errMsg, UNIT, UI_UNITS, ALL_UNITS, DISPLAY, icon, refreshRoute, fill, ocrOn,
 } from './core.js';
 import { chg, num, emptyBlock, termInput, newTag } from './ui.js';
 
@@ -34,8 +34,10 @@ export async function render(box) {
   if (!items.length) {
     box.append(h('section', { class: 'sheet' }, emptyBlock({
       title: '아직 등록한 식자재가 없습니다',
-      text: '거래명세서 사진 한 장만 올리면 한 번에 등록됩니다. 쓰던 앱이나 엑셀 파일이 있다면 그대로 가져오고, 없으면 하나씩 입력해도 됩니다.',
-      actions: [h('a', { class: 'btn', href: '#/invoice' }, '명세서로 등록'), h('a', { class: 'btn ghost', href: '#/import' }, '엑셀·다른 앱에서 가져오기'), h('button', { class: 'btn ghost', type: 'button', disabled: !canWrite, onclick: () => openIngredientEditor(null, refreshRoute) }, '직접 등록')],
+      text: ocrOn()
+        ? '거래명세서 사진 한 장만 올리면 한 번에 등록됩니다. 쓰던 앱이나 엑셀 파일이 있다면 그대로 가져오고, 없으면 하나씩 입력해도 됩니다.'
+        : '영수증이나 명세서를 보며 여러 개를 한 번에 적을 수 있어요. 쓰던 앱이나 엑셀 파일이 있다면 그대로 가져오면 됩니다.',
+      actions: [h('a', { class: 'btn', href: '#/invoice' }, ocrOn() ? '명세서로 등록' : '영수증 보고 넣기'), h('a', { class: 'btn ghost', href: '#/import' }, '엑셀·다른 앱에서 가져오기'), h('button', { class: 'btn ghost', type: 'button', disabled: !canWrite, onclick: () => openIngredientEditor(null, refreshRoute) }, '직접 등록')],
     })));
     return;
   }

@@ -1,6 +1,6 @@
 /* 홈: 자주 하는 일 바로가기, 평균 원가율, 단가 상승, 원가율이 높은 메뉴, 확인이 필요한 식자재.
-   사장님이 휴대폰으로 가장 자주 하는 일(명세서 찍기·매출 넣기·메뉴 추가)을 제목 바로 아래에 둔다. */
-import { h, api, app, icon, n0, n1, nT, nPrice, ago, ymd, busy, refreshRoute, toast } from './core.js';
+   사장님이 휴대폰으로 가장 자주 하는 일(명세서 찍기 또는 단가 넣기, 매출 넣기, 메뉴 추가)을 제목 바로 아래에 둔다. */
+import { h, api, app, icon, n0, n1, nT, nPrice, ago, ymd, busy, refreshRoute, toast, ocrOn, invoiceEntry } from './core.js';
 import { marginBar, stamp, chg, num, emptyBlock, sgn } from './ui.js';
 import { openIngredientEditor } from './ingredients.js';
 
@@ -103,7 +103,9 @@ function onboarding() {
         h('li', null, h('div', { class: 'row' },
           h('div', { class: 'row-main' }, h('span', { class: 'row-title' }, '예시 식당으로 둘러보기'),
             h('div', { class: 'row-sub' }, '가상의 한식당 메뉴 5개, 식자재 14개가 한 번에 들어가요. 마음에 안 들면 그냥 지우면 됩니다.')), seed)),
-        other('#/invoice', '거래명세서 사진으로 시작', '사진에 찍힌 품목과 단가를 그대로 식자재로 등록해 드려요.', '올리기'),
+        ocrOn()
+          ? other('#/invoice', '거래명세서 사진으로 시작', '사진에 찍힌 품목과 단가를 그대로 식자재로 등록해 드려요.', '올리기')
+          : other('#/invoice', '영수증, 명세서 단가로 시작', '산 재료와 가격을 적으면 식자재로 등록해 드려요.', '넣기'),
         other('#/import', '쓰던 앱, 엑셀에서 가져오기', '쓰던 단가표나 레시피 파일, 그대로 올리면 옮겨 드립니다.', '가져오기'),
         other('#/menus/photo', '요리 사진으로 메뉴 만들기', '재료 양을 몰라도 괜찮아요. 사진만 보고 어림잡아 초안을 잡아 드립니다.', '사진 올리기'),
         other('#/ingredients', '식자재부터 직접 등록', '구매 규격과 가격만 넣으면 kg, L, 개당 단가는 계산해 드려요.', '등록'))));
@@ -119,7 +121,7 @@ function quickActions() {
     h('span', { class: 'qa-ic', 'aria-hidden': 'true' }, icon(ic, 22)),
     h('span', { class: 'qa-t' }, label), h('span', { class: 'qa-s' }, sub));
   return h('nav', { class: 'qa-row', 'aria-label': '바로 하기' },
-    act('#/invoice', 'camera', '명세서 찍기', '단가 자동 반영', true),
+    act('#/invoice', invoiceEntry().ic, invoiceEntry().label, invoiceEntry().sub, true),
     act('#/sales', 'trend', '매출 넣기', '오늘·어제 매출'),
     act('#/menus/new', 'plus', '메뉴 추가', '원가율 계산'));
 }

@@ -1,7 +1,10 @@
-/* 거래명세서: 사진 올리기 → 읽은 내용 확인 → 단가 반영 */
+/* 거래명세서: 사진 올리기 → 읽은 내용 확인 → 단가 반영
+   사진 자동 인식이 꺼진 서버(ocr_enabled false)에서는 사진을 올려도 예시 결과만 나오므로,
+   이 화면은 '단가 넣기'가 되어 영수증이나 명세서를 보며 품목과 가격을 직접 적는 칸부터 보여 준다.
+   인식이 켜져 있으면 사진 올리기가 먼저이고, '직접 넣기'로도 갈 수 있다. 반영(4단계)은 둘이 같다. */
 import {
   h, api, app, numInput, selectOf, comboSelect, parseNum, n0, n3, nPrice, openDialog, busy, toast, errMsg, UNIT, UI_UNITS, ALL_UNITS,
-  DISPLAY, KIND_HINT, icon, refreshMe, ymd, refreshRoute, fill,
+  DISPLAY, KIND_HINT, icon, refreshMe, ymd, refreshRoute, fill, ocrOn, invoiceEntry,
 } from './core.js';
 import { chg, num, emptyBlock, termInput } from './ui.js';
 
@@ -19,10 +22,11 @@ export async function render(box) {
   const meatOrigins = [['', '선택 안 함'], ...(catalog?.meat_origins.map((o) => [o.code, o.label]) ?? [])];
   const canWrite = app.me.plan.writable;
   const stage = h('div');
-  box.append(h('div', { class: 'page-h' }, h('h1', null, '거래명세서')), stage);
+  box.append(h('div', { class: 'page-h' }, h('h1', null, invoiceEntry().title)), stage);
 
   /* ---------------- 1. 사진 고르기 ---------------- */
   function showPick() {
+    if (!ocrOn()) { showManual(); return; }
     const camera = h('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true });
     const album = h('input', { type: 'file', accept: 'image/*', hidden: true });
     for (const inp of [camera, album]) {
@@ -45,15 +49,79 @@ export async function render(box) {
             h('button', { class: touch ? 'btn ghost' : 'btn', type: 'button', disabled: !canWrite, onclick: () => album.click() }, icon('image', 20), touch ? '앨범에서 고르기' : '사진 고르기'),
             camera, album)),
         h('div', { style: 'margin-top:12px' }, usageLine),
+        h('div', { class: 'btn-row', style: 'margin-top:10px' },
+          h('button', { class: 'btn ghost sm', type: 'button', disabled: !canWrite, onclick: showManual }, icon('receipt', 18), '사진 없이 직접 넣기')),
         !canWrite ? h('p', { class: 'hint', style: 'margin-top:8px' }, '지금은 올릴 수 없습니다.') : null),
-      invRes.items.length
+      pastList());
+  }
+
+  function pastList() {
+    return invRes.items.length
         ? h('section', { class: 'sheet', style: 'margin-top:16px' },
           h('div', { class: 'sheet-h' }, h('h2', null, '반영한 명세서')),
           h('ul', { class: 'rows' }, invRes.items.map((v) => h('li', null, h('div', { class: 'row' },
             h('div', { class: 'row-main' }, h('span', { class: 'row-title' }, v.supplier || '거래처 미입력'),
               h('div', { class: 'row-sub' }, `${ymd(v.invoice_date || v.created_at)} · ${v.line_count}개 품목`)),
             v.total ? num(n0(v.total), '원') : null)))))
-        : null);
+        : null;
+  }
+
+  /* ---------------- 1-2. 직접 넣기 ----------------
+     영수증이나 명세서를 보며 품목마다 식자재, 수량, 가격을 적는다. 이미 있는 식자재를 고르면
+     지난번 구매 규격을 채워 두므로 가격만 바꾸면 된다. */
+  function showManual() {
+    const cards = [];
+    const list = h('div');
+    const submit = h('button', { class: 'btn', type: 'button' });
+    const supplier = h('input', { class: 'input', type: 'text', maxLength: 60, placeholder: '예: 행복상회', 'aria-label': '거래처' });
+    const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10); // 한국 날짜
+    const date = h('input', { class: 'input', type: 'date', value: today, 'aria-label': '산 날짜' });
+    const refreshCount = () => {
+      cards.forEach((c, i) => c.setNo(i + 1, cards.length > 1));
+      const n = cards.length;
+      submit.textContent = `${n}개 품목 반영하기`;
+      submit.disabled = !canWrite;
+    };
+    const add = (focus) => {
+      const c = lineCard({ name: '' }, {
+        manual: true,
+        onRemove: () => { cards.splice(cards.indexOf(c), 1); c.el.remove(); refreshCount(); },
+      });
+      cards.push(c);
+      list.append(c.el);
+      refreshCount();
+      if (focus) c.focus();
+    };
+    submit.addEventListener('click', () => busy(submit, async () => {
+      const lines = [];
+      for (const c of cards) {
+        const bad = c.problem();
+        if (bad) { c.el.scrollIntoView({ block: 'center', behavior: 'smooth' }); toast(bad, 'err'); return; }
+        lines.push(c.payload());
+      }
+      const res = await api('/api/invoices/confirm', {
+        method: 'POST',
+        body: { supplier: supplier.value.trim(), invoice_date: date.value || null, total: null, source: 'manual', lines },
+      });
+      refreshMe().catch(() => {});
+      showDone(res);
+    }));
+    add(false);
+
+    fill(stage,
+      h('section', { class: 'sheet' },
+        h('p', null, '영수증이나 명세서를 보며 산 재료와 가격을 적어 주세요. 이미 있는 식자재를 고르면 지난번 규격이 채워져서 가격만 바꾸면 돼요. 반영하면 그 재료가 든 메뉴 원가를 다시 계산해요.'),
+        h('div', { class: 'two', style: 'margin-top:12px' },
+          h('div', { class: 'field' }, h('label', { class: 'lbl' }, '거래처 (선택)'), supplier),
+          h('div', { class: 'field' }, h('label', { class: 'lbl' }, '산 날짜'), date))),
+      h('section', { class: 'sheet', style: 'margin-top:16px' },
+        h('div', { class: 'sheet-h' }, h('h2', null, '품목')),
+        list,
+        h('button', { class: 'btn ghost', type: 'button', style: 'margin-top:12px;width:100%', onclick: () => add(true) }, icon('plus', 20), '품목 하나 더')),
+      h('div', { class: 'btn-row', style: 'margin-top:16px' }, submit,
+        ocrOn() ? h('button', { class: 'btn ghost', type: 'button', onclick: showPick }, '사진으로 올리기') : null),
+      pastList());
+    if (!canWrite) toast('지금은 반영할 수 없습니다.', 'err');
   }
 
   /* ---------------- 2. 읽는 중 ---------------- */
@@ -131,12 +199,15 @@ export async function render(box) {
         h('button', { class: 'btn ghost', type: 'button', onclick: () => { URL.revokeObjectURL(url); showPick(); } }, '다른 사진 올리기')));
   }
 
-  function lineCard(line) {
+  function lineCard(line, opt = {}) {
+    const manual = !!opt.manual;
+    let no = 1;
+    const label = () => line.name || `${no}번째 품목`;
     const matched = line.match ? ingById.get(line.match.id) : null;
-    const complete = line.pack_size > 0 && line.pack_unit && line.pack_price > 0;
+    const complete = manual || (line.pack_size > 0 && line.pack_unit && line.pack_price > 0);
     const chk = h('input', { type: 'checkbox', checked: complete, 'aria-label': `${line.name} 반영` });
     const link = comboSelect([['new', '새 식자재로 추가'], ...ings.map((i) => [String(i.id), i.name])], matched ? String(matched.id) : 'new', { placeholder: '식자재 이름으로 찾기', 'aria-label': '연결할 식자재' });
-    const newName = h('input', { class: 'input', type: 'text', maxLength: 60, value: line.name.slice(0, 60), 'aria-label': '새 식자재 이름' });
+    const newName = h('input', { class: 'input', type: 'text', maxLength: 60, value: line.name.slice(0, 60), placeholder: manual ? '예: 양파' : null, 'aria-label': '새 식자재 이름' });
     const size = numInput({ value: line.pack_size ? n3(line.pack_size) : '', 'aria-label': '구매 수량' });
     const unit = selectOf(ALL_UNITS, line.pack_unit ?? 'kg', { 'aria-label': '단위' });
     const price = numInput({ value: line.pack_price ? n3(line.pack_price) : '', 'aria-label': '구매 가격' });
@@ -146,6 +217,14 @@ export async function render(box) {
     const grade = termInput({ kind: 'grade', category: catOf, maxLength: 10, value: line.grade ?? '', placeholder: '예: 1++, Prime' });
     const cut = termInput({ kind: 'cut', category: catOf, maxLength: 40, value: line.cut ?? '', placeholder: '예: 등심, 삼겹살, 안심' });
     link.addEventListener('change', () => origin.setOptions(catOf() === '정육' ? meatOrigins : generalOrigins));
+    // 직접 넣기: 이미 있는 식자재를 고르면 지난번 구매 규격을 채워 둔다(가격은 새로 적게 비워 둔다).
+    if (manual) link.addEventListener('change', () => {
+      const ing = card.target();
+      if (!ing || ing.pack_size == null) return;
+      size.value = n3(ing.pack_size);
+      if (ing.pack_unit && UNIT[ing.pack_unit]) unit.value = ing.pack_unit;
+      price.focus();
+    });
     const delta = h('div', { class: 'delta', 'aria-live': 'polite' });
     const newRow = h('div', { class: 'inv-new' },
       h('label', { class: 'lbl xs', style: 'display:block;margin-bottom:3px' }, '새 식자재 이름'), newName,
@@ -168,16 +247,16 @@ export async function render(box) {
         const s = parseNum(size.value);
         const p = parseNum(price.value);
         const ing = card.target();
-        if (!ing && !newName.value.trim()) return `'${line.name}': 새 식자재 이름을 입력해 주세요.`;
-        if (!(s > 0)) return `'${line.name}': 구매 수량을 입력해 주세요.`;
-        if (!(p > 0)) return `'${line.name}': 구매 가격을 입력해 주세요.`;
-        if (ing && UNIT[unit.value].kind !== ing.kind) return `'${line.name}': '${ing.name}'은(는) ${KIND_HINT[ing.kind]} 단위로 입력해야 합니다.`;
+        if (!ing && !newName.value.trim()) return `'${label()}': ${manual ? '식자재를 고르거나 새 이름을 적어 주세요.' : '새 식자재 이름을 입력해 주세요.'}`;
+        if (!(s > 0)) return `'${label()}': 구매 수량을 입력해 주세요.`;
+        if (!(p > 0)) return `'${label()}': 구매 가격을 입력해 주세요.`;
+        if (ing && UNIT[unit.value].kind !== ing.kind) return `'${label()}': '${ing.name}'은(는) ${KIND_HINT[ing.kind]} 단위로 입력해야 합니다.`;
         return '';
       },
       payload() {
         const ing = card.target();
         return {
-          apply: true, ingredient_id: ing ? ing.id : null, name: ing ? ing.name : newName.value.trim(), alias: line.name,
+          apply: true, ingredient_id: ing ? ing.id : null, name: ing ? ing.name : newName.value.trim(), alias: manual ? '' : line.name,
           pack_size: parseNum(size.value), pack_unit: unit.value, pack_price: parseNum(price.value),
           origin: origin.value.trim(), grade: grade.control.value.trim(), cut: cut.control.value.trim(),
         };
@@ -205,12 +284,18 @@ export async function render(box) {
     for (const el of [chk, link, unit]) el.addEventListener('change', changed);
     for (const el of [size, price, newName]) el.addEventListener('input', changed);
 
-    card.el = h('div', { class: 'inv-line' },
-      h('div', { class: 'inv-head' }, chk,
-        h('div', { class: 't' }, h('b', null, line.name), line.spec_text ? h('span', { class: 'xs muted' }, ` · 명세서 규격 ${line.spec_text}`) : null,
-          line.qty ? h('span', { class: 'xs muted' }, ` · ${n3(line.qty)}개 납품`) : null)),
+    const noEl = h('b');
+    const removeBtn = manual ? h('button', { class: 'btn ghost sm', type: 'button', style: 'margin-left:auto', onclick: () => opt.onRemove?.() }, icon('x', 16), '빼기') : null;
+    card.setNo = (n, removable) => { no = n; noEl.textContent = `품목 ${n}`; if (removeBtn) removeBtn.hidden = !removable; };
+    card.focus = () => link.control?.focus();
+    card.el = h('div', { class: manual ? 'inv-line manual' : 'inv-line' },
+      manual
+        ? h('div', { class: 'inv-head', style: 'align-items:center' }, h('div', { class: 't' }, noEl), removeBtn)
+        : h('div', { class: 'inv-head' }, chk,
+          h('div', { class: 't' }, h('b', null, line.name), line.spec_text ? h('span', { class: 'xs muted' }, ` · 명세서 규격 ${line.spec_text}`) : null,
+            line.qty ? h('span', { class: 'xs muted' }, ` · ${n3(line.qty)}개 납품`) : null)),
       h('div', { class: 'inv-body' },
-        h('label', { class: 'full' }, '연결할 식자재', link),
+        h('label', { class: 'full' }, manual ? '식자재' : '연결할 식자재', link),
         h('label', null, '구매 수량', size),
         h('label', null, '단위', unit),
         h('label', { class: 'full' }, '구매 가격(원)', price)),
@@ -237,7 +322,7 @@ export async function render(box) {
         h('div', { class: 'btn-row', style: 'margin-top:16px' },
           h('a', { class: 'btn', href: '#/' }, '원가 알림 보기'),
           h('a', { class: 'btn ghost', href: '#/menus' }, '메뉴 원가율 보기'),
-          h('button', { class: 'btn ghost', type: 'button', onclick: refreshRoute }, '다른 명세서 올리기'))));
+          h('button', { class: 'btn ghost', type: 'button', onclick: refreshRoute }, ocrOn() ? '다른 명세서 올리기' : '더 넣기'))));
     window.scrollTo(0, 0);
   }
 

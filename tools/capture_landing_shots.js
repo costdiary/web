@@ -2,6 +2,8 @@
    앱 화면 디자인이 바뀌면 이걸로 다시 찍는다.
 
    1) 자동 인식을 끈 채(ANTHROPIC_API_KEY 비움) 빈 데이터 폴더로 서버를 띄운다. 예시 명세서가 나온다.
+      (2026-12: 자동 인식이 꺼져 있으면 명세서 화면이 '단가 넣기'(직접 입력)로 바뀌어 사진 올리기 단계가 없다.
+       이 스크립트를 다시 쓰려면 직접 넣기 칸을 채우는 방식으로 고쳐야 한다.)
         DATA_DIR=/tmp/shots-data PORT=8765 API_BLOCK_UA=0 ANTHROPIC_API_KEY= python run.py
    2) node tools/capture_landing_shots.js [출력 폴더]   (Playwright 필요)
    3) 출력된 PNG(780×1560)를 webp(quality 80)로 바꿔 static/landing/에 넣고, landing.js의 ?v= 숫자를 올린다.

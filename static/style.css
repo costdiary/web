@@ -485,6 +485,9 @@ a.row:hover, button.row:hover { background: var(--sheet-2); border-radius: var(-
 .inv-line.off .inv-body { opacity: 0.5; }
 .delta { padding-left: 32px; font-size: 0.875rem; color: var(--ink-2); }
 .delta b { color: var(--ink); }
+/* 직접 넣기(단가 넣기): 체크칸이 없으니 들여쓰기도 없앤다 */
+.inv-line.manual .inv-body, .inv-line.manual .delta { padding-left: 0; }
+.inv-line.manual details.more { padding-left: 0 !important; }
 @media (min-width: 720px) {
   .inv-body { grid-template-columns: minmax(0, 1.4fr) 90px 80px 130px; align-items: end; }
   .inv-body .full { grid-column: auto; }

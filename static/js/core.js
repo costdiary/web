@@ -14,6 +14,18 @@ export function setMarketEnabled(v) { MARKET_ENABLED = !!v; }
 export let ORDERS_ENABLED = false;
 export function setOrdersEnabled(v) { ORDERS_ENABLED = !!v; }
 
+/* 명세서 사진 자동 인식(ocr_enabled)이 켜져 있는지. 꺼진 서버에서 사진을 올리면 예시 결과만 나오므로
+   휴대폰 가운데 버튼, 홈 바로 하기, 전체 메뉴는 '명세서 찍기' 대신 '단가 넣기'(직접 입력)로 보여 준다.
+   [이름, 아이콘, 짧은 설명, 긴 설명] */
+export const ocrOn = () => !!app.pub?.ocr_enabled;
+export function invoiceEntry() {
+  return ocrOn()
+    ? { tab: '명세서', label: '명세서 찍기', menu: '명세서 올리기', ic: 'camera', sub: '단가 자동 반영', title: '거래명세서',
+      desc: '거래명세서, 영수증 사진을 올리면 단가가 바뀐 식자재를 찾아 반영해요.' }
+    : { tab: '단가 넣기', label: '단가 넣기', menu: '단가 넣기', ic: 'receipt', sub: '오른 재료 반영', title: '단가 넣기',
+      desc: '영수증이나 명세서를 보고 산 가격을 적으면, 그 재료가 든 메뉴 원가를 다시 계산해요.' };
+}
+
 /* 같은 방식의 버전 플래그: 후원(도네이션). 기본은 켜짐 — 숨기고 싶을 때만 서버
    환경변수(DONATION_ENABLED=0)로 끈다. 후원 금액을 순위에 공개할지는 운영자가 미리 정하는 게
    아니라, 후원하는 사장님이 후원할 때마다 직접 고른다(donate.js). */

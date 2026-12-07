@@ -1,7 +1,7 @@
 /* 전체 메뉴: 휴대폰 아래 메뉴(홈·식자재·명세서·메뉴)에 다 넣을 수 없는 화면을 한곳에 모은다.
    PC에서는 왼쪽 메뉴에 같은 목록이 다 보이므로, 이 화면은 주로 휴대폰용이다.
    예전 '매출관리' 화면(#/revenue)도 이 화면으로 온다. */
-import { h, icon, app, ORDERS_ENABLED, DONATE_ENABLED } from './core.js';
+import { h, icon, app, ORDERS_ENABLED, DONATE_ENABLED, invoiceEntry } from './core.js';
 
 /* main.js의 PC 왼쪽 메뉴도 이 목록을 그대로 쓴다. [주소, 이름, 아이콘, 한 줄 설명] */
 export function sections() {
@@ -10,7 +10,7 @@ export function sections() {
       ['#/help', '사용 설명서', 'book', '하나씩 차근차근 따라 하는 설명서. 글자 크게 보기도 여기서 해요.'],
     ] },
     { title: '원가', items: [
-      ['#/invoice', '명세서 올리기', 'camera', '거래명세서·영수증 사진을 올리면 단가가 바뀐 식자재를 찾아 반영해요.'],
+      ['#/invoice', invoiceEntry().menu, invoiceEntry().ic, invoiceEntry().desc],
       ['#/ingredients', '식자재', 'box', '사 오는 재료와 단가, 가격이 바뀐 기록.'],
       ['#/menus', '메뉴', 'list', '메뉴별 재료비와 원가율, 목표에 맞는 판매가.'],
       ['#/preps', '미리 만든 재료', 'cook', '육수·양념장·반죽처럼 미리 만들어 두는 것(프렙)의 원가.'],

@@ -46,7 +46,10 @@ export function sections() {
 
 export async function render(box) {
   box.append(h('div', { class: 'page-h' }, h('h1', null, '전체 메뉴')));
-  box.append(h('div', { class: 'stack' }, sections().map((s) => h('section', { class: 'sheet more-sec', 'aria-label': s.title },
+  // 휴대폰에서는 운영자 칸이 맨 아래라 찾기 어려워, 이 화면에서만 맨 위로 올린다(PC 왼쪽 메뉴 순서는 그대로).
+  const list = sections();
+  const admin = list.filter((s) => s.title === '운영자');
+  box.append(h('div', { class: 'stack' }, [...admin, ...list.filter((s) => s.title !== '운영자')].map((s) => h('section', { class: 'sheet more-sec', 'aria-label': s.title },
     h('div', { class: 'sheet-h' }, h('h2', null, s.title)),
     h('ul', { class: 'rows' }, s.items.map(([href, label, ic, desc]) => h('li', null,
       h('a', { class: 'row more-row', href },

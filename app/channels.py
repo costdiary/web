@@ -16,6 +16,8 @@ FTC_NOTICE = {"label": "공정거래위원회 보도자료(2025.10.13)", "url": 
 COUPANG_PICKUP_NEWS = {"label": "디지털데일리 보도(2026.02.26)", "url": "https://www.ddaily.co.kr/page/view/2026022614361332229"}
 UNOFFICIAL_BAEMIN = {"label": "비공식 요금 정리(글래스월렛)", "url": "https://glasswallet.com/calculate/delivery-app-fee/baemin-fee-rates"}
 PAY_NEWS = {"label": "결제수수료율 보도(바이라인네트워크, 2023.03.31)", "url": "https://byline.network/2023/03/31-139/"}
+BAEMIN_DISCOUNT_NEWS = {"label": "배민 할인액 수수료 제외 보도(한국철도일보, 2026.11.12)", "url": "https://www.korearailroad.kr/news/articleView.html?idxno=216805"}
+COUPANG_DISCOUNT_NEWS = {"label": "쿠팡이츠 할인 전 금액 기준 시정명령 보도(허프포스트코리아, 2026.11.13)", "url": "https://www.huffingtonpost.kr/article/262052"}
 COUPANG_UNCONFIRMED = {"label": "쿠팡이츠 공식 사이트 확인 못 함 · 2025.02 발표 보도 기준", "url": None}
 
 # 배달 중개이용료·사장님 부담 배달비 구간(모두 부가세 별도). 배달비는 구간 안에서 지역마다 달라지며,
@@ -27,6 +29,15 @@ _DELIVERY_TIERS = [
     {"key": "t4", "label": "80% 초과 ~ 100%", "fee_pct": 2.0, "delivery_fee": 2900, "delivery_range": [1900, 2900]},
 ]
 
+_BAEMIN_DISCOUNT_NOTE = (
+    "배민은 2026년 11월 12일, 사장님이 부담한 할인(음식값 할인, 할인쿠폰, 배달팁 할인)을 모두 중개이용료와 결제수수료 계산에서 빼겠다고 발표했습니다. "
+    "그래서 기본값은 '할인 뒤 금액에 수수료'입니다. 시행일은 확인하지 못했으니 정산내역서로 확인하세요."
+)
+_COUPANG_DISCOUNT_NOTE = (
+    "쿠팡이츠는 사장님 부담 할인 전 판매가에 수수료를 매겨 왔고, 공정거래위원회가 2026년 10월 27일 시정명령을 내려 60일 안에 약관을 고쳐야 합니다. "
+    "바뀐 기준을 확인하기 전까지 기본값은 '할인 전 금액에 수수료'(비용을 크게 잡는 쪽)입니다."
+)
+
 _PAY_NOTE = (
     "결제수수료율 3%는 공식 안내 페이지에서 확인하지 못한 임시값입니다(2023년 보도의 일반 가맹점 카드 요율). "
     "영세·중소 가맹점은 더 낮을 수 있으니 정산내역서의 '결제정산수수료'를 보고 고치세요."
@@ -36,65 +47,69 @@ CATALOG: list[dict] = [
     {
         "key": "baemin", "short": "배민", "label": "배달의민족 · 배민배달", "kind": "delivery",
         "tiers": _DELIVERY_TIERS, "default_tier": "t1",
-        "defaults": {"fee_pct": 7.8, "pay_pct": 3.0, "delivery_fee": 3400, "coupon_cost": 0, "pack_cost": 0, "vat_extra": True},
+        "defaults": {"fee_pct": 7.8, "pay_pct": 3.0, "delivery_fee": 3400, "coupon_cost": 0, "pack_cost": 0, "vat_extra": True, "fee_after_discount": True},
         "has_delivery_fee": True, "fee_verified": True, "pay_verified": False,
-        "sources": [BAEMIN_GUIDE, PAY_NEWS],
+        "sources": [BAEMIN_GUIDE, PAY_NEWS, BAEMIN_DISCOUNT_NEWS],
         "notes": [
             "중개이용료와 배달비는 부가세 별도 금액입니다. 매출 구간은 배민이 산정해 알려 주니, 우리 가게 구간을 골라 주세요.",
             "배달비는 구간별 범위 안에서 지역에 따라 달라집니다. 기본값은 범위의 위쪽입니다.",
+            _BAEMIN_DISCOUNT_NOTE,
             _PAY_NOTE,
         ],
     },
     {
         "key": "baemin_self", "short": "배민 가게배달", "label": "배달의민족 · 가게배달", "kind": "delivery",
         "tiers": [], "default_tier": "",
-        "defaults": {"fee_pct": 6.8, "pay_pct": 3.0, "delivery_fee": 0, "coupon_cost": 0, "pack_cost": 0, "vat_extra": True},
+        "defaults": {"fee_pct": 6.8, "pay_pct": 3.0, "delivery_fee": 0, "coupon_cost": 0, "pack_cost": 0, "vat_extra": True, "fee_after_discount": True},
         "has_delivery_fee": True, "fee_verified": True, "pay_verified": False,
-        "sources": [BAEMIN_SELF_GUIDE, PAY_NEWS],
+        "sources": [BAEMIN_SELF_GUIDE, PAY_NEWS, BAEMIN_DISCOUNT_NEWS],
         "notes": [
             "중개이용료는 주문 건당 6.8%(부가세 별도)입니다.",
             "직접 배달하거나 대행사에 내는 배달비는 가게마다 달라 '사장님 부담 배달비'에 직접 넣어야 합니다.",
+            _BAEMIN_DISCOUNT_NOTE,
             _PAY_NOTE,
         ],
     },
     {
         "key": "baemin_pickup", "short": "배민 포장", "label": "배달의민족 · 포장주문", "kind": "pickup",
         "tiers": [], "default_tier": "",
-        "defaults": {"fee_pct": 6.8, "pay_pct": 3.0, "delivery_fee": 0, "coupon_cost": 0, "pack_cost": 0, "vat_extra": True},
+        "defaults": {"fee_pct": 6.8, "pay_pct": 3.0, "delivery_fee": 0, "coupon_cost": 0, "pack_cost": 0, "vat_extra": True, "fee_after_discount": True},
         "has_delivery_fee": False, "fee_verified": False, "pay_verified": False,
-        "sources": [UNOFFICIAL_BAEMIN, PAY_NEWS],
+        "sources": [UNOFFICIAL_BAEMIN, PAY_NEWS, BAEMIN_DISCOUNT_NEWS],
         "notes": [
             "포장주문 중개이용료 6.8%(부가세 별도, 2025년 4월 14일부터)는 비공식 정리를 따른 값입니다. 배민 공식 페이지에서는 확인하지 못했습니다.",
+            _BAEMIN_DISCOUNT_NOTE,
             _PAY_NOTE,
         ],
     },
     {
         "key": "coupang", "short": "쿠팡이츠", "label": "쿠팡이츠 · 배달", "kind": "delivery",
         "tiers": _DELIVERY_TIERS, "default_tier": "t1",
-        "defaults": {"fee_pct": 7.8, "pay_pct": 3.0, "delivery_fee": 3400, "coupon_cost": 0, "pack_cost": 0, "vat_extra": True},
+        "defaults": {"fee_pct": 7.8, "pay_pct": 3.0, "delivery_fee": 3400, "coupon_cost": 0, "pack_cost": 0, "vat_extra": True, "fee_after_discount": False},
         "has_delivery_fee": True, "fee_verified": False, "pay_verified": False,
-        "sources": [COUPANG_UNCONFIRMED, FTC_NOTICE, PAY_NEWS],
+        "sources": [COUPANG_UNCONFIRMED, FTC_NOTICE, PAY_NEWS, COUPANG_DISCOUNT_NEWS],
         "notes": [
             "쿠팡이츠 공식 사이트를 이 환경에서 열 수 없어, 2025년 2월 발표 보도에 나온 구간별 요율(배민과 같은 구조)을 기본값으로 썼습니다. 반드시 정산내역서로 확인하세요.",
-            "쿠팡이츠는 수수료를 할인 전 가격 기준으로 매겨 왔고, 공정거래위원회가 2025년 10월 실제 결제 금액 기준으로 고치라고 시정권고했습니다. 이 계산은 할인 전 가격 기준(보수적)입니다.",
+            _COUPANG_DISCOUNT_NOTE,
             _PAY_NOTE,
         ],
     },
     {
         "key": "coupang_pickup", "short": "쿠팡이츠 포장", "label": "쿠팡이츠 · 포장", "kind": "pickup",
         "tiers": [], "default_tier": "",
-        "defaults": {"fee_pct": 6.8, "pay_pct": 3.0, "delivery_fee": 0, "coupon_cost": 0, "pack_cost": 0, "vat_extra": True},
+        "defaults": {"fee_pct": 6.8, "pay_pct": 3.0, "delivery_fee": 0, "coupon_cost": 0, "pack_cost": 0, "vat_extra": True, "fee_after_discount": False},
         "has_delivery_fee": False, "fee_verified": False, "pay_verified": False,
-        "sources": [COUPANG_PICKUP_NEWS, PAY_NEWS],
+        "sources": [COUPANG_PICKUP_NEWS, PAY_NEWS, COUPANG_DISCOUNT_NEWS],
         "notes": [
             "포장 중개이용료 6.8%는 2026년 4월부터 적용된다는 보도 기준입니다. 전통시장 매장과 매출 하위 20% 영세매장은 2027년 3월까지 지원(환급)을 받을 수 있다고 알려졌으니, 해당되면 0%로 바꾸세요.",
+            _COUPANG_DISCOUNT_NOTE,
             _PAY_NOTE,
         ],
     },
     {
         "key": "custom", "short": "기타 배달앱", "label": "기타 배달앱(직접 입력)", "kind": "custom",
         "tiers": [], "default_tier": "",
-        "defaults": {"fee_pct": 0, "pay_pct": 0, "delivery_fee": 0, "coupon_cost": 0, "pack_cost": 0, "vat_extra": True},
+        "defaults": {"fee_pct": 0, "pay_pct": 0, "delivery_fee": 0, "coupon_cost": 0, "pack_cost": 0, "vat_extra": True, "fee_after_discount": False},
         "has_delivery_fee": True, "fee_verified": False, "pay_verified": False,
         "sources": [],
         "notes": ["요기요·땡겨요처럼 위에 없는 앱은 정산내역서의 수수료율을 보고 직접 넣으세요."],
@@ -139,6 +154,7 @@ def _row_state(row) -> dict:
         "enabled": bool(row["enabled"]), "tier": row["tier"], "label": row["label"],
         "fee_pct": row["fee_pct"], "pay_pct": row["pay_pct"], "delivery_fee": row["delivery_fee"],
         "coupon_cost": row["coupon_cost"], "pack_cost": row["pack_cost"], "vat_extra": bool(row["vat_extra"]),
+        "fee_after_discount": bool(row["fee_after_discount"]),
         "checked_on": row["checked_on"],
     }
 
@@ -177,6 +193,7 @@ def load_enabled(db, uid: int) -> list[dict]:
             "key": e["key"], "short": short, "label": label, "kind": e["kind"],
             "fee_pct": st["fee_pct"], "pay_pct": st["pay_pct"], "delivery_fee": st["delivery_fee"],
             "coupon_cost": st["coupon_cost"], "pack_cost": st["pack_cost"], "vat_extra": st["vat_extra"],
+            "fee_after_discount": st["fee_after_discount"],
         })
     return out
 
@@ -190,12 +207,13 @@ def save(db, uid: int, key: str, data: dict) -> dict:
     delivery_fee = data["delivery_fee"] if entry["has_delivery_fee"] else 0.0
     label = data.get("label", "") if key == "custom" else ""
     db.execute(
-        "INSERT INTO channels(user_id, key, label, enabled, tier, fee_pct, pay_pct, delivery_fee, coupon_cost, pack_cost, vat_extra, checked_on, updated_at) "
-        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) "
+        "INSERT INTO channels(user_id, key, label, enabled, tier, fee_pct, pay_pct, delivery_fee, coupon_cost, pack_cost, vat_extra, fee_after_discount, checked_on, updated_at) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?) "
         "ON CONFLICT(user_id, key) DO UPDATE SET label=excluded.label, enabled=excluded.enabled, tier=excluded.tier, "
         "fee_pct=excluded.fee_pct, pay_pct=excluded.pay_pct, delivery_fee=excluded.delivery_fee, "
-        "coupon_cost=excluded.coupon_cost, pack_cost=excluded.pack_cost, vat_extra=excluded.vat_extra, checked_on=excluded.checked_on, updated_at=excluded.updated_at",
+        "coupon_cost=excluded.coupon_cost, pack_cost=excluded.pack_cost, vat_extra=excluded.vat_extra, fee_after_discount=excluded.fee_after_discount, checked_on=excluded.checked_on, updated_at=excluded.updated_at",
         (uid, key, label, 1 if data["enabled"] else 0, tier, data["fee_pct"], data["pay_pct"], delivery_fee,
-         data["coupon_cost"], data["pack_cost"], 1 if data["vat_extra"] else 0, data.get("checked_on") or None, now_iso()),
+         data["coupon_cost"], data["pack_cost"], 1 if data["vat_extra"] else 0,
+         1 if data.get("fee_after_discount") else 0, data.get("checked_on") or None, now_iso()),
     )
     return next(c for c in list_for_user(db, uid) if c["key"] == key)

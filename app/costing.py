@@ -46,6 +46,7 @@ def channel_result(cost: float, sale: float, ch: dict, target: float, vat_mode: 
     sale  = 그 앱에서 받는 판매가(고객이 내는 금액)
     수수료·배달비는 앱이 '부가세 별도'로 안내하므로 vat_extra 이면 10%를 더해 비용으로 잡습니다.
     실수령액 = (부가세 반영한) 매출 - 중개이용료 - 결제수수료 - 배달비 - 사장님 부담 쿠폰
+    fee_after_discount 이면 중개이용료·결제수수료를 (판매가 - 쿠폰)에 매깁니다(배민 2026.11 발표 기준).
     배달 원가율 = (재료비 + 포장비) / 실수령액. 목표 원가율과 같은 잣대로 도장을 찍습니다.
     """
     k = 1.0 / 1.1 if vat_mode == "excl" else 1.0
@@ -53,10 +54,14 @@ def channel_result(cost: float, sale: float, ch: dict, target: float, vat_mode: 
     # (매출도 부가세를 뺀 값으로 보기 때문에 양쪽이 같은 기준이 됩니다.) 쿠폰은 소비자가에서 깎이므로 /1.1.
     vatf = 1.1 if (ch.get("vat_extra", True) and vat_mode != "excl") else 1.0
     fee_pct, pay_pct = float(ch["fee_pct"]), float(ch["pay_pct"])
-    fee_amt = sale * fee_pct / 100.0 * vatf
-    pay_amt = sale * pay_pct / 100.0 * vatf
+    coupon_raw = float(ch["coupon_cost"])
+    # 배민처럼 사장님 부담 할인을 뺀 금액에 수수료를 매기는 앱이면 수수료 기준 금액에서 쿠폰을 뺍니다.
+    after = bool(ch.get("fee_after_discount", False)) and coupon_raw > 0
+    base = max(0.0, sale - coupon_raw) if after else sale
+    fee_amt = base * fee_pct / 100.0 * vatf
+    pay_amt = base * pay_pct / 100.0 * vatf
     deliv_amt = float(ch["delivery_fee"]) * vatf
-    coupon = float(ch["coupon_cost"]) * k
+    coupon = coupon_raw * k
     charges = fee_amt + pay_amt + deliv_amt + coupon
     total_cost = cost + float(ch["pack_cost"])
 
@@ -74,7 +79,8 @@ def channel_result(cost: float, sale: float, ch: dict, target: float, vat_mode: 
     a = (fee_pct + pay_pct) / 100.0 * vatf
     recommended = None
     if total_cost > 0 and target > 0 and (k - a) > 1e-9:
-        recommended = round_up((total_cost / (target / 100.0) + deliv_amt + coupon) / (k - a))
+        # 할인 뒤 금액 기준이면 쿠폰만큼 수수료가 덜 붙으므로 a × 쿠폰을 뺍니다.
+        recommended = round_up((total_cost / (target / 100.0) + deliv_amt + coupon - (a * coupon_raw if after else 0.0)) / (k - a))
 
     items = []
     if fee_amt:
@@ -84,7 +90,7 @@ def channel_result(cost: float, sale: float, ch: dict, target: float, vat_mode: 
     if deliv_amt:
         items.append({"label": "사장님 부담 배달비", "amount": round(deliv_amt)})
     if coupon:
-        items.append({"label": "쿠폰·할인 부담", "amount": round(coupon)})
+        items.append({"label": "사장님 부담 할인", "amount": round(coupon)})
     return {
         "key": ch["key"],
         "short": ch["short"],
@@ -94,6 +100,7 @@ def channel_result(cost: float, sale: float, ch: dict, target: float, vat_mode: 
         "charges": round(charges),
         "fee_items": items,
         "vat_extra": bool(ch.get("vat_extra", True)),
+        "fee_after_discount": after,
         "net": round(net) if net is not None else None,
         "cost": round(total_cost),
         "profit": round(profit) if profit is not None else None,

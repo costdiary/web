@@ -152,6 +152,8 @@ class ChannelIn(Base):
     coupon_cost: float = Field(0, ge=0, le=100_000)
     pack_cost: float = Field(0, ge=0, le=100_000)
     vat_extra: bool = True
+    # 수수료를 사장님 부담 할인을 뺀 금액에 매기는지(배민 2026.11 발표). 아니면 할인 전 판매가에 매깁니다.
+    fee_after_discount: bool = False
     checked_on: Optional[str] = Field(None, pattern=r"^\d{4}-\d{2}-\d{2}$")  # 정산내역서와 비교해 요율을 확인한 날
 
 

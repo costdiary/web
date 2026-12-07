@@ -302,6 +302,7 @@ CREATE TABLE IF NOT EXISTS channels (
   coupon_cost REAL NOT NULL DEFAULT 0,
   pack_cost REAL NOT NULL DEFAULT 0,
   vat_extra INTEGER NOT NULL DEFAULT 1,
+  fee_after_discount INTEGER NOT NULL DEFAULT 0,
   checked_on TEXT,
   updated_at TEXT NOT NULL,
   PRIMARY KEY (user_id, key)
@@ -902,7 +903,7 @@ def connect() -> sqlite3.Connection:
 # 26: 쿠팡 파트너스 링크(affiliate_links) — 새 표라 SCHEMA의 CREATE TABLE IF NOT EXISTS로 적용됨. 번호만 올린다.
 # 27: users.signup_source — 가입할 때 처음 들어온 경로(쓰레드, 네이버 등). 운영 현황 '가입 경로'용.
 # 28: 가입 전 이탈 추적(journeys, journey_steps), 로그인 후 화면 이동·클릭 기록(user_activity) — 새 표라 SCHEMA의 CREATE TABLE IF NOT EXISTS로 적용됨. 번호만 올린다.
-SCHEMA_VERSION = 28
+SCHEMA_VERSION = 29
 
 
 def _columns(conn: sqlite3.Connection, table: str) -> set[str]:
@@ -1072,6 +1073,11 @@ def migrate(conn: sqlite3.Connection) -> None:
         if conn.execute("PRAGMA user_version").fetchone()[0] < 27:
             if "signup_source" not in _columns(conn, "users"):
                 conn.execute("ALTER TABLE users ADD COLUMN signup_source TEXT")
+        if conn.execute("PRAGMA user_version").fetchone()[0] < 29:
+            # 배민은 사장님 부담 할인을 뺀 금액에 수수료를 매긴다고 발표(2026.11.12). 이미 저장된 배민 설정도 그 기준으로 맞춥니다.
+            if "fee_after_discount" not in _columns(conn, "channels"):
+                conn.execute("ALTER TABLE channels ADD COLUMN fee_after_discount INTEGER NOT NULL DEFAULT 0")
+            conn.execute("UPDATE channels SET fee_after_discount = 1 WHERE key IN ('baemin', 'baemin_self', 'baemin_pickup')")
         conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         conn.execute("COMMIT")
     except BaseException:

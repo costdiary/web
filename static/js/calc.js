@@ -70,6 +70,7 @@ export const flatChannel = (c) => ({
   key: c.key, short: c.short, label: c.label, kind: c.kind,
   fee_pct: c.state.fee_pct, pay_pct: c.state.pay_pct, delivery_fee: c.state.delivery_fee,
   coupon_cost: c.state.coupon_cost, pack_cost: c.state.pack_cost, vat_extra: c.state.vat_extra,
+  fee_after_discount: c.state.fee_after_discount,
 });
 
 /* 배달앱 한 곳에서 팔 때의 한 건 손익.
@@ -84,10 +85,14 @@ export function channelResult(cost, sale, ch, target, vatMode) {
   const vatf = vatExtra && vatMode !== 'excl' ? 1.1 : 1.0;
   const feePct = Number(ch.fee_pct);
   const payPct = Number(ch.pay_pct);
-  const feeAmt = (sale * feePct) / 100.0 * vatf;
-  const payAmt = (sale * payPct) / 100.0 * vatf;
+  const couponRaw = Number(ch.coupon_cost) || 0;
+  // 배민처럼 사장님 부담 할인을 뺀 금액에 수수료를 매기는 앱이면 수수료 기준 금액에서 쿠폰을 뺀다.
+  const after = !!ch.fee_after_discount && couponRaw > 0;
+  const base = after ? Math.max(0, sale - couponRaw) : sale;
+  const feeAmt = (base * feePct) / 100.0 * vatf;
+  const payAmt = (base * payPct) / 100.0 * vatf;
   const delivAmt = Number(ch.delivery_fee) * vatf;
-  const coupon = Number(ch.coupon_cost) * k;
+  const coupon = couponRaw * k;
   const charges = feeAmt + payAmt + delivAmt + coupon;
   const totalCost = cost + Number(ch.pack_cost);
 
@@ -103,14 +108,14 @@ export function channelResult(cost, sale, ch, target, vatMode) {
   const a = ((feePct + payPct) / 100.0) * vatf;
   let recommended = null;
   if (totalCost > 0 && target > 0 && k - a > 1e-9) {
-    recommended = roundUp((totalCost / (target / 100.0) + delivAmt + coupon) / (k - a));
+    recommended = roundUp((totalCost / (target / 100.0) + delivAmt + coupon - (after ? a * couponRaw : 0)) / (k - a));
   }
 
   const items = [];
   if (feeAmt) items.push({ label: `중개이용료 ${fmtPct(feePct)}%`, amount: roundHalfEven(feeAmt) });
   if (payAmt) items.push({ label: `결제수수료 ${fmtPct(payPct)}%`, amount: roundHalfEven(payAmt) });
   if (delivAmt) items.push({ label: '사장님 부담 배달비', amount: roundHalfEven(delivAmt) });
-  if (coupon) items.push({ label: '쿠폰·할인 부담', amount: roundHalfEven(coupon) });
+  if (coupon) items.push({ label: '사장님 부담 할인', amount: roundHalfEven(coupon) });
   return {
     key: ch.key,
     short: ch.short,
@@ -120,6 +125,7 @@ export function channelResult(cost, sale, ch, target, vatMode) {
     charges: roundHalfEven(charges),
     fee_items: items,
     vat_extra: vatExtra,
+    fee_after_discount: after,
     net: net !== null ? roundHalfEven(net) : null,
     cost: roundHalfEven(totalCost),
     profit: profit !== null ? roundHalfEven(profit) : null,

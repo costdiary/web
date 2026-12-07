@@ -8,7 +8,7 @@ const LIMITS = {
   fee_pct: ['중개이용료', 0, 40],
   pay_pct: ['결제수수료', 0, 15],
   delivery_fee: ['사장님 부담 배달비', 0, 20000],
-  coupon_cost: ['쿠폰·할인 부담', 0, 100000],
+  coupon_cost: ['사장님 부담 할인', 0, 100000],
   pack_cost: ['포장·용기비', 0, 100000],
 };
 
@@ -39,6 +39,7 @@ function channelCard(entry, ctx) {
   const couponIn = numInput({ value: n3(st0.coupon_cost) });
   const packIn = numInput({ value: n3(st0.pack_cost) });
   const vatIn = h('input', { type: 'checkbox', checked: st0.vat_extra });
+  const afterIn = h('input', { type: 'checkbox', checked: !!st0.fee_after_discount });
   const checkedIn = h('input', { class: 'input', type: 'date', value: st0.checked_on || '', max: new Date().toISOString().slice(0, 10) });
   const delivHint = h('p', { class: 'hint', hidden: !entry.has_delivery_fee || !!tierSel });
   if (!tierSel) {
@@ -51,7 +52,7 @@ function channelCard(entry, ctx) {
   const dirtyNote = h('span', { class: 'xs muted', 'aria-live': 'polite' });
   const saveBtn = h('button', { class: 'btn', type: 'submit', disabled: !canWrite }, '저장');
 
-  if (!canWrite) for (const el of [tierSel, labelIn, feeIn, payIn, delivIn, couponIn, packIn, vatIn, checkedIn]) if (el) el.disabled = true;
+  if (!canWrite) for (const el of [tierSel, labelIn, feeIn, payIn, delivIn, couponIn, packIn, vatIn, afterIn, checkedIn]) if (el) el.disabled = true;
 
   function read() {
     const one = (el, key, optional) => {
@@ -72,6 +73,7 @@ function channelCard(entry, ctx) {
       coupon_cost: one(couponIn, 'coupon_cost', true),
       pack_cost: one(packIn, 'pack_cost', true),
       vat_extra: vatIn.checked,
+      fee_after_discount: afterIn.checked,
       checked_on: checkedIn.value || null,
     };
   }
@@ -98,7 +100,11 @@ function channelCard(entry, ctx) {
     fill(demo,
       h('h3', { class: 'chan-demo-h' }, '예시: 1만 원짜리 주문 한 건'),
       stmt(rows, '1만 원 주문 계산 예시'),
-      h('p', { class: 'hint' }, v.vat_extra ? '수수료와 배달비에는 부가세 10%가 더해져 있습니다. 재료비와 포장비는 아직 빼지 않은 금액입니다.' : '재료비와 포장비는 아직 빼지 않은 금액입니다.'));
+      h('p', { class: 'hint' },
+        v.coupon_cost > 0 ? (r.fee_after_discount
+          ? `수수료는 할인을 뺀 ${n0(Math.max(0, 10000 - v.coupon_cost))}원에 붙였습니다. `
+          : '수수료는 할인 전 1만 원에 붙였습니다. ') : '',
+        v.vat_extra ? '수수료와 배달비에는 부가세 10%가 더해져 있습니다. 재료비와 포장비는 아직 빼지 않은 금액입니다.' : '재료비와 포장비는 아직 빼지 않은 금액입니다.'));
   }
 
   function markDirty() {
@@ -139,7 +145,12 @@ function channelCard(entry, ctx) {
       field('결제수수료 (%)', payIn, entry.pay_verified ? '카드 결제 등에 붙는 비율' : '임시값입니다. 정산내역서의 결제 수수료율로 고쳐 주세요.')),
     h('div', { class: 'two' },
       delivIn ? h('div', null, field('사장님 부담 배달비 (원/건)', delivIn), delivHint) : null,
-      field('쿠폰·할인 부담 (원/건)', couponIn, '가게가 부담하는 쿠폰·할인의 건당 평균. 없으면 0')),
+      field('사장님 부담 할인 (원/건)', couponIn, '가게가 내는 할인쿠폰, 즉시할인, 배달팁 할인의 건당 평균. 없으면 0')),
+    h('div', { class: 'field' }, h('span', { class: 'lbl' }, '수수료 매기는 금액'),
+      h('label', { class: 'chk' }, afterIn, h('span', null, '할인을 뺀 금액에 수수료가 붙습니다')),
+      h('p', { class: 'hint' }, entry.defaults.fee_after_discount
+        ? '배민은 사장님 부담 할인을 수수료 계산에서 빼겠다고 발표했어요(2026년 11월). 정산내역서와 다르면 끄세요.'
+        : '끄면 할인 전 판매가에 수수료가 붙는 것으로 계산해요. 정산내역서에서 수수료가 할인 뒤 금액에 붙었으면 켜세요.')),
     h('div', { class: 'two' },
       field('포장·용기비 (원/건)', packIn, '배달 주문에만 드는 용기·봉투 비용. 재료비에 더해 계산합니다.'),
       h('div', { class: 'field' }, h('span', { class: 'lbl' }, '부가세'),
@@ -172,6 +183,7 @@ function channelCard(entry, ctx) {
     couponIn.value = n3(d.coupon_cost);
     packIn.value = n3(d.pack_cost);
     vatIn.checked = d.vat_extra;
+    afterIn.checked = !!d.fee_after_discount;
     paintTier();
     markDirty();
   }
@@ -247,9 +259,9 @@ export async function render(box) {
     h('details', { class: 'sheet more how' },
       h('summary', null, '계산 방식'),
       h('ul', { class: 'plain' },
-        h('li', null, '받는 돈 = 판매가 − 중개이용료 − 결제수수료 − 사장님 부담 배달비 − 쿠폰·할인 부담'),
+        h('li', null, '받는 돈 = 판매가 − 중개이용료 − 결제수수료 − 사장님 부담 배달비 − 사장님 부담 할인'),
         h('li', null, '앱이 부가세 별도로 안내하는 수수료·배달비에는 10%를 더해 계산합니다. 단, 공급가 기준(부가세 제외)으로 원가를 보는 가게는 수수료의 부가세를 돌려받으므로 더하지 않고, 쿠폰은 1.1로 나눠 계산합니다.'),
-        h('li', null, '수수료는 쿠폰·할인 전 판매가 기준으로 계산합니다. 실제 정산이 할인 후 금액 기준이면 이 계산이 비용을 조금 크게 잡습니다.'),
+        h('li', null, '\'할인을 뺀 금액에 수수료\'를 켠 앱은 (판매가 − 사장님 부담 할인)에 중개이용료와 결제수수료를 매기고, 끈 앱은 할인 전 판매가에 매깁니다. 배민은 켠 상태, 쿠팡이츠는 바뀐 기준을 확인하기 전까지 끈 상태가 기본값입니다.'),
         h('li', null, '배달 원가율 = (재료비 + 포장·용기비) ÷ 받는 돈. 매장 원가율과 같은 목표 기준으로 양호·주의·위험을 표시합니다.'),
         h('li', null, '메뉴에 배달앱 판매가를 따로 넣으면 그 가격으로, 넣지 않으면 매장 판매가로 계산합니다.'))));
 }

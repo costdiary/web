@@ -37,9 +37,12 @@
 
     const f = (num($('dFee')) + num($('dPay'))) / 100;
     const ship = num($('dShip'));
-    $('rDel').textContent = won(base - price * f - ship - cost);
+    const cp = num($('dCoupon')); // 사장님 부담 쿠폰(손님이 내는 금액에서 깎이므로 부가세 기준을 판매가와 맞춘다)
+    const after = $('dAfter').checked && cp > 0; // 수수료를 할인 뺀 금액에 매기는 앱(배민 2026.11 발표)
+    const feeBase = after ? Math.max(0, price - cp) : price;
+    $('rDel').textContent = won(base - cp / vat - feeBase * f - ship - cost);
     const k = 1 / vat - f;
-    $('rDelPrice').textContent = k > 0 ? won((margin + ship + cost) / k) : '-';
+    $('rDelPrice').textContent = k > 0 ? won((margin + ship + cost + cp / vat - (after ? f * cp : 0)) / k) : '-';
   }
 
   function addRow() {

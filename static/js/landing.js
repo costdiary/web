@@ -38,11 +38,12 @@ function jeyukCost(porkPerKg) {
   return { rows, total: rows.reduce((s, r) => s + r.cost, 0) };
 }
 
-/* 배달앱 기본 요율(app/channels.py 기본값). 수수료·배달비는 부가세 별도 안내라 10%를 더해 비용으로 본다. */
+/* 배달앱 기본 요율(app/channels.py 기본값). 수수료·배달비는 부가세 별도 안내라 10%를 더해 비용으로 본다.
+   after: 사장님 부담 할인을 뺀 금액에 수수료를 매기는지. 배민은 2026.11 발표 기준 true, 쿠팡이츠는 바뀐 기준 확인 전이라 false. */
 const APPS = [
-  { key: 'store', label: '매장', fee: 0, pay: 0, deliv: 0 },
-  { key: 'baemin', label: '배달의민족', fee: 7.8, pay: 3.0, deliv: 3400 },
-  { key: 'coupang', label: '쿠팡이츠', fee: 6.8, pay: 3.0, deliv: 2900 },
+  { key: 'store', label: '매장', fee: 0, pay: 0, deliv: 0, after: false },
+  { key: 'baemin', label: '배달의민족', fee: 7.8, pay: 3.0, deliv: 3400, after: true },
+  { key: 'coupang', label: '쿠팡이츠', fee: 6.8, pay: 3.0, deliv: 2900, after: false },
 ];
 
 /* 2026년 최저임금과 주휴수당(app/labor.py와 같은 규칙) */
@@ -255,6 +256,7 @@ function demoMenu() {
 function demoDelivery() {
   let ch = APPS[1];
   let deliv = ch.deliv;
+  let coupon = 0;
   const rows = h('ol', { class: 'lp-fall' });
   const netN = numEl(0, won);
   const recLine = h('p', { class: 'lp-rec' });
@@ -262,6 +264,7 @@ function demoDelivery() {
 
   const priceS = slider({ id: 'lp-dprice', label: '판매가', min: 8000, max: 13000, step: 500, value: state.price, fmt: won, onInput: (v) => setState({ price: v }) });
   const delivS = slider({ id: 'lp-deliv', label: '사장님 부담 배달비', min: 0, max: 4500, step: 100, value: deliv, fmt: won, onInput: (v) => { deliv = v; paint(); } });
+  const couponS = slider({ id: 'lp-coupon', label: '사장님 부담 쿠폰', min: 0, max: 5000, step: 500, value: coupon, fmt: won, onInput: (v) => { coupon = v; paint(); } });
   const seg = h('div', { class: 'lp-seg', role: 'radiogroup', 'aria-label': '판매 채널' },
     APPS.map((a) => {
       const b = h('button', { type: 'button', role: 'radio', 'aria-checked': String(a === ch) }, a.label);
@@ -269,6 +272,7 @@ function demoDelivery() {
         ch = a; deliv = a.deliv; delivS.set(deliv);
         seg.querySelectorAll('button').forEach((x) => x.setAttribute('aria-checked', String(x === b)));
         delivS.hidden = a.key === 'store';
+        couponS.hidden = a.key === 'store';
         paint();
       });
       return b;
@@ -279,10 +283,14 @@ function demoDelivery() {
     const sale = state.price;
     const cost = jeyukCost(state.pork).total;
     const vat = ch.key === 'store' ? 1 : 1.1;
-    const fee = (sale * ch.fee) / 100 * vat;
-    const pay = (sale * ch.pay) / 100 * vat;
+    const cp = ch.key === 'store' ? 0 : coupon;
+    const after = ch.after && cp > 0;
+    const base = after ? Math.max(0, sale - cp) : sale; // 수수료를 매기는 금액
+    const fee = (base * ch.fee) / 100 * vat;
+    const pay = (base * ch.pay) / 100 * vat;
     const dv = ch.key === 'store' ? 0 : deliv * vat;
-    const net = sale - fee - pay - dv - cost;
+    const net = sale - cp - fee - pay - dv - cost;
+    const feeNote = (pct) => (cp ? `${n0(base)}원 × ${pct}% + 부가세` : `${pct}% + 부가세`);
     const max = sale;
     const line = (label, v, cls, note) => h('li', { class: cls },
       h('span', { class: 'lp-fall-l' }, label, note ? h('small', null, note) : null),
@@ -290,8 +298,9 @@ function demoDelivery() {
       h('b', { class: 'lp-num' }, `${v < 0 ? '−' : ''}${won(Math.abs(v))}`));
     rows.replaceChildren(
       line('판매가', sale, 'is-sale'),
-      ch.fee ? line('중개 수수료', -fee, 'is-minus', `${ch.fee}% + 부가세`) : null,
-      ch.pay ? line('결제 수수료', -pay, 'is-minus', `${ch.pay}% + 부가세`) : null,
+      cp ? line('쿠폰 할인', -cp, 'is-minus', '사장님 부담') : null,
+      ch.fee ? line('중개 수수료', -fee, 'is-minus', feeNote(ch.fee)) : null,
+      ch.pay ? line('결제 수수료', -pay, 'is-minus', feeNote(ch.pay)) : null,
       dv ? line('배달비', -dv, 'is-minus', '부가세 포함') : null,
       line('재료비', -cost, 'is-cost'));
     tween(netN, net, (v) => `${v < 0 ? '−' : ''}${won(Math.abs(v))}`);
@@ -299,10 +308,12 @@ function demoDelivery() {
     const rate = (net / sale) * 100;
     verdict.textContent = ch.key === 'store'
       ? `매장에서 팔면 판매가의 ${n1(rate)}%가 남아요.`
-      : `${ch.label}로 한 그릇 팔면 판매가의 ${n1(rate)}%만 남아요.`;
+      : cp && net < 0
+        ? `${n0(cp)}원 쿠폰을 걸면 팔 때마다 ${won(Math.abs(net))} 손해예요.`
+        : `${ch.label}로 한 그릇 팔면 판매가의 ${n1(rate)}%만 남아요.`;
     if (ch.key === 'store') { recLine.hidden = true; return; }
     const a = ((ch.fee + ch.pay) / 100) * vat;
-    const rec = roundUp100((cost / (TARGET / 100) + dv) / (1 - a));
+    const rec = roundUp100((cost / (TARGET / 100) + dv + cp - (after ? a * cp : 0)) / (1 - a));
     recLine.hidden = false;
     recLine.replaceChildren(`원가율 ${TARGET}%를 지키려면 이 앱에서는 `, h('b', { class: 'lp-num' }, won(rec)), ' 받아야 해요');
   }
@@ -311,16 +322,17 @@ function demoDelivery() {
   return h('div', { class: 'lp-demo-grid' },
     h('div', { class: 'lp-demo-copy' },
       h('h3', null, '배달 한 건에 실제로 남는 돈'),
-      h('p', null, '배달의민족·쿠팡이츠 수수료와 배달비, 부가세까지 빼고 나면 한 그릇에 얼마가 남는지 보여 줘요. 앱별 권장 판매가도 따로 계산해요.'),
+      h('p', null, '배달의민족, 쿠팡이츠 수수료와 배달비, 사장님이 내는 쿠폰, 부가세까지 빼고 나면 한 그릇에 얼마가 남는지 보여 줘요. 앱별 권장 판매가도 따로 계산해요.'),
       h('ul', { class: 'lp-ticks' },
         h('li', null, '공개된 요율을 기본값으로 넣어 두었어요'),
-        h('li', null, '정산서와 다르면 구간·요율을 직접 고쳐 쓰면 돼요'),
+        h('li', null, '정산서와 다르면 구간, 요율을 직접 고쳐 쓰면 돼요'),
+        h('li', null, '쿠폰을 걸면 수수료가 할인 전 금액에 붙는지, 뺀 금액에 붙는지도 앱마다 달라요'),
         h('li', null, '앱과 자동 연동하지는 않아요'))),
     h('div', { class: 'lp-panel' },
-      seg, priceS, delivS, rows,
+      seg, priceS, delivS, couponS, rows,
       h('div', { class: 'lp-net' }, h('span', null, '한 그릇 남는 돈'), netN),
       verdict, recLine,
-      h('p', { class: 'lp-fine' }, '제육볶음 예시 · 공개 요율 기준(부가세 포함 매출) · 쿠폰·포장비 제외')));
+      h('p', { class: 'lp-fine' }, '제육볶음 예시, 공개 요율 기준(부가세 포함 매출), 포장비 제외. 쿠폰 수수료 기준은 배민 2026년 11월 발표(할인 뺀 금액), 쿠팡이츠 기존 약관(할인 전 금액)을 따른 예시예요')));
 }
 
 /* ─── 계산 데모 3: 손익분기 ─── */
@@ -543,7 +555,7 @@ export function renderLanding(root, onAuth) {
         h('div', { class: 'lp-wrap' },
           h('div', { class: 'lp-sec-h rv' },
             h('h2', { id: 'lp-feat-t' }, '가입 없이 바로 계산해 보세요'),
-            h('p', null, '판매가와 배달비를 바꾸면 한 그릇에 남는 돈이 바로 바뀌어요. 앱과 같은 계산식이에요.')),
+            h('p', null, '판매가, 배달비, 쿠폰을 바꾸면 한 그릇에 남는 돈이 바로 바뀌어요. 앱과 같은 계산식이에요.')),
           h('div', { class: 'rv' }, show))),
 
       /* 공감 */

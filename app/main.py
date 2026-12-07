@@ -198,10 +198,10 @@ GUIDE_DIR = STATIC_DIR / "guide"
 GUIDES = {
     "cost-calculation": "2026-12-07",
     "no-profit": "2026-12-06",
-    "delivery-profit": "2026-11-28",
+    "delivery-profit": "2026-12-07",
     "breakeven-daily": "2026-12-06",
     "menu-price-increase": "2026-12-06",
-    "cost-calculator": "2026-11-28",
+    "cost-calculator": "2026-12-07",
     "restaurant-cost": "2026-11-28",
     "menu-cost-rate": "2026-11-28",
     "receipt-management": "2026-12-06",

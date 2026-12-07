@@ -28,7 +28,7 @@
     "description":"재료 가격과 한 그릇에 쓰는 양으로 메뉴 원가, 원가율, 남는 돈, 목표 원가율 판매가, 배달 한 건 손익을 계산하는 무료 식당 원가계산기",
     "offers":{"@type":"Offer","price":"0","priceCurrency":"KRW"},
     "publisher":{"@type":"Organization","@id":"https://mycostdiary.com/#org","name":"원가다이어리","url":"https://mycostdiary.com/"}},
-   {"@type":"WebPage","url":"https://mycostdiary.com/guide/cost-calculator","name":"음식 원가계산기","inLanguage":"ko-KR","datePublished":"2026-11-27","dateModified":"2026-11-28","author":{"@id":"https://mycostdiary.com/#org"}},
+   {"@type":"WebPage","url":"https://mycostdiary.com/guide/cost-calculator","name":"음식 원가계산기","inLanguage":"ko-KR","datePublished":"2026-11-27","dateModified":"2026-12-07","author":{"@id":"https://mycostdiary.com/#org"}},
    {"@type":"BreadcrumbList","itemListElement":[
     {"@type":"ListItem","position":1,"name":"원가다이어리","item":"https://mycostdiary.com/"},
     {"@type":"ListItem","position":2,"name":"음식 원가계산기","item":"https://mycostdiary.com/guide/cost-calculator"}]},
@@ -46,7 +46,7 @@
   <main>
     <article>
       <h1>음식 원가계산기</h1>
-      <p class="meta">원가다이어리 · <time datetime="2026-11-28">2026-11-28 업데이트</time></p>
+      <p class="meta">원가다이어리 · <time datetime="2026-12-07">2026-12-07 업데이트</time></p>
       <p class="answer"><b>한 줄 답</b> 메뉴 원가 = 재료마다 (산 가격 ÷ 산 양 × 쓰는 양 ÷ 수율)의 합, 원가율 = 원가 ÷ 판매가 × 100입니다. 아래 계산기에 재료를 넣으면 원가, 원가율, 한 그릇에 남는 돈, 목표 원가율 판매가, 배달 한 건 손익이 바로 나옵니다. 가입이 필요 없고 입력값은 저장되지 않습니다.</p>
       <p class="lead">엑셀 없이 하는 메뉴 원가계산입니다. 재료를 얼마에 샀는지와 한 그릇에 얼마나 쓰는지만 넣으면 메뉴 원가, 원가율, 한 그릇에 남는 돈이 바로 나옵니다. 목표 원가율에 맞춘 판매가와 배달 한 건에 남는 돈도 같이 계산해요. 가입 없이 쓸 수 있고, 입력한 값은 이 화면 밖으로 나가지 않습니다.</p>
 
@@ -93,8 +93,10 @@
             <label>중개 수수료 (%)<input id="dFee" type="number" inputmode="decimal" min="0" step="0.1" value="10"></label>
             <label>결제 수수료 (%)<input id="dPay" type="number" inputmode="decimal" min="0" step="0.1" value="3"></label>
             <label>사장님이 내는 배달비 (원)<input id="dShip" type="number" inputmode="numeric" min="0" step="100" value="2000"></label>
+            <label>쿠폰, 할인 (원)<input id="dCoupon" type="number" inputmode="numeric" min="0" step="100" value="0"></label>
           </div>
-          <p class="note">수수료는 설명용 예시값이에요. 실제 요율은 쓰는 배달앱의 계약과 정산서를 확인해 고쳐 넣으세요.</p>
+          <label class="check"><input id="dAfter" type="checkbox" checked> 수수료는 할인을 뺀 금액에 붙어요 (배민 2026년 11월 발표 기준)</label>
+          <p class="note">쿠폰, 할인은 사장님이 내는 금액만 넣으세요. 수수료는 설명용 예시값이에요. 실제 요율은 쓰는 배달앱의 계약과 정산서를 확인해 고쳐 넣으세요. 쿠팡이츠는 할인 전 판매가에 수수료를 매겨 왔으니, 쿠팡이츠로 계산할 때는 위 칸을 끄세요.</p>
         </fieldset>
         <div class="result" aria-live="polite">
           <div><span>배달 한 건에 남는 돈</span><output id="rDel">2,150원</output></div>
@@ -110,8 +112,9 @@
       <p>위 예시처럼 돼지 앞다리살을 kg당 9,000원에 사서 다듬고 90%만 쓴다면, 200g의 재료비는 9,000 ÷ 1,000 × 200 ÷ 0.9 = 2,000원입니다. 재료를 모두 더하면 한 그릇 재료비 3,680원, 판매가 9,000원 기준 원가율은 약 40.9%입니다. 목표 원가율을 35%로 잡으면 3,680 ÷ 0.35 = 약 10,514원을 받아야 합니다.</p>
 
       <h2>배달 한 건 손익 공식</h2>
-      <p class="formula">배달 한 건에 남는 돈 = 판매가 − 중개 수수료 − 결제 수수료 − 사장님 부담 배달비 − 재료비</p>
+      <p class="formula">배달 한 건에 남는 돈 = 판매가 − 사장님 부담 쿠폰 − 중개 수수료 − 결제 수수료 − 사장님 부담 배달비 − 재료비</p>
       <p>9,000원짜리 메뉴를 중개 수수료 10%, 결제 수수료 3%, 배달비 2,000원으로 팔면 9,000 − 900 − 270 − 2,000 − 3,680 = 2,150원이 남습니다. 매장에서는 5,320원이 남으니, 같은 메뉴라도 배달 판매가를 따로 정하는 가게가 많습니다.</p>
+      <p>여기에 사장님 부담 2,000원 쿠폰을 걸면, 수수료를 할인 뺀 7,000원에 매기는 경우 9,000 − 2,000 − 700 − 210 − 2,000 − 3,680 = <b>410원</b>, 할인 전 9,000원에 매기는 경우 <b>150원</b>이 남습니다. 쿠폰 금액은 수수료보다 훨씬 크게 남는 돈을 줄입니다. 배달의민족은 2026년 11월 사장님 부담 할인을 수수료 계산에서 빼겠다고 발표했고, 쿠팡이츠는 할인 전 금액 기준 약관에 대해 공정거래위원회 시정명령을 받아 기준을 고쳐야 하는 상황입니다(<a href="/guide/delivery-profit">자세히</a>).</p>
 
       <h2>원가 계산할 때 자주 빠뜨리는 것</h2>
       <ul>

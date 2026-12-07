@@ -170,3 +170,18 @@ def test_indexnow_key_and_only_on_production(monkeypatch):
     p = indexnow.payload("https://mycostdiary.com", sitemap_urls())
     assert p["host"] == "mycostdiary.com" and p["keyLocation"].endswith(f"/{indexnow.KEY}.txt")
     assert "https://mycostdiary.com/guide/breakeven-daily" in p["urlList"]
+
+
+def test_cost_calculation_pillar_page():
+    g = c.get("/guide/cost-calculation")
+    assert g.status_code == 200
+    head = g.text.split("</title>")[0]
+    assert "원가계산" in head and "<h1>원가계산 방법" in g.text
+    assert "원가 = 재료비 + 노무비 + 경비" in g.text and "8,571원" in g.text
+    for block in re.findall(r'<script type="application/ld\+json">(.*?)</script>', g.text, re.S):
+        json.loads(block)
+    assert "<script>" not in g.text and " onclick=" not in g.text
+    assert c.get("/static/js/margin-calc.js").status_code == 200
+    assert "/guide/cost-calculation</loc>" in c.get("/sitemap.xml").text
+    for path in ("/", "/guide", "/llms.txt"):
+        assert "/guide/cost-calculation" in c.get(path).text, path

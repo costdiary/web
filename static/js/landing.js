@@ -624,6 +624,7 @@ export function renderLanding(root, onAuth) {
         pub.contact_email ? h('a', { href: `mailto:${pub.contact_email}` }, pub.contact_email) : null,
         h('a', { class: 'lp-link', href: '/guide/no-profit' }, '남는 게 없을 때'),
         h('a', { class: 'lp-link', href: '/guide/delivery-profit' }, '배달 손익 계산'),
+        h('a', { class: 'lp-link', href: '/guide/cost-calculation' }, '원가계산 방법'),
         h('a', { class: 'lp-link', href: '/guide/cost-calculator' }, '원가계산기'),
         h('a', { class: 'lp-link', href: '/guide/restaurant-cost' }, '음식점 원가 계산법'),
         h('a', { class: 'lp-link', href: '/guide/menu-cost-rate' }, '메뉴 원가율 계산법'),

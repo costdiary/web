@@ -196,6 +196,7 @@ def robots():
 GUIDE_DIR = STATIC_DIR / "guide"
 # static/guide/<이름>.html → 마지막으로 고친 날. 새 안내 글을 넣거나 내용을 고치면 여기도 고친다(사이트맵 lastmod로 실림).
 GUIDES = {
+    "cost-calculation": "2026-12-07",
     "no-profit": "2026-12-06",
     "delivery-profit": "2026-11-28",
     "breakeven-daily": "2026-12-06",
@@ -206,8 +207,8 @@ GUIDES = {
     "receipt-management": "2026-12-06",
 }
 # 안내 글 목록(/guide)과 원가다이어리 소개(/about). 사이트맵에 함께 싣는다.
-PAGES = {"guide": ("guide/index.html", "2026-12-06"), "about": ("about.html", "2026-12-06")}
-HOME_UPDATED = "2026-12-06"
+PAGES = {"guide": ("guide/index.html", "2026-12-07"), "about": ("about.html", "2026-12-06")}
+HOME_UPDATED = "2026-12-07"
 
 
 @app.get("/llms.txt", include_in_schema=False)

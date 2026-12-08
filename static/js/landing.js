@@ -252,6 +252,14 @@ function demoMenu() {
       h('div', { class: 'lp-stack-wrap' }, h('span', { class: 'lp-mini' }, '재료비 구성'), stack, legend)));
 }
 
+/* 받침에 따라 '로'/'으로'(ㄹ 받침은 '로'). 예: 배달의민족으로, 쿠팡이츠로 */
+function ro(word) {
+  const c = word.charCodeAt(word.length - 1) - 0xac00;
+  if (c < 0 || c > 11171) return '로';
+  const jong = c % 28;
+  return jong === 0 || jong === 8 ? '로' : '으로';
+}
+
 /* ─── 계산 데모 2: 배달 한 건 손익 ─── */
 function demoDelivery() {
   let ch = APPS[1];
@@ -296,13 +304,15 @@ function demoDelivery() {
       h('span', { class: 'lp-fall-l' }, label, note ? h('small', null, note) : null),
       h('span', { class: 'lp-fall-bar' }, h('i', { style: { width: `${Math.min(100, (Math.abs(v) / max) * 100)}%` } })),
       h('b', { class: 'lp-num' }, `${v < 0 ? '−' : ''}${won(Math.abs(v))}`));
-    rows.replaceChildren(
+    // replaceChildren은 null을 'null' 글자로 넣으므로 빈 줄은 걸러 낸다.
+    rows.replaceChildren(...[
       line('판매가', sale, 'is-sale'),
       cp ? line('쿠폰 할인', -cp, 'is-minus', '사장님 부담') : null,
       ch.fee ? line('중개 수수료', -fee, 'is-minus', feeNote(ch.fee)) : null,
       ch.pay ? line('결제 수수료', -pay, 'is-minus', feeNote(ch.pay)) : null,
       dv ? line('배달비', -dv, 'is-minus', '부가세 포함') : null,
-      line('재료비', -cost, 'is-cost'));
+      line('재료비', -cost, 'is-cost'),
+    ].filter(Boolean));
     tween(netN, net, (v) => `${v < 0 ? '−' : ''}${won(Math.abs(v))}`);
     netN.closest('.lp-net')?.setAttribute('data-neg', String(net < 0));
     const rate = (net / sale) * 100;
@@ -310,7 +320,7 @@ function demoDelivery() {
       ? `매장에서 팔면 판매가의 ${n1(rate)}%가 남아요.`
       : cp && net < 0
         ? `${n0(cp)}원 쿠폰을 걸면 팔 때마다 ${won(Math.abs(net))} 손해예요.`
-        : `${ch.label}로 한 그릇 팔면 판매가의 ${n1(rate)}%만 남아요.`;
+        : `${ch.label}${ro(ch.label)} 한 그릇 팔면 판매가의 ${n1(rate)}%만 남아요.`;
     if (ch.key === 'store') { recLine.hidden = true; return; }
     const a = ((ch.fee + ch.pay) / 100) * vat;
     const rec = roundUp100((cost / (TARGET / 100) + dv + cp - (after ? a * cp : 0)) / (1 - a));

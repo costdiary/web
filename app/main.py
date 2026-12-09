@@ -86,6 +86,26 @@ app = FastAPI(
 )
 
 
+class StaticGZip:
+    """첫 화면, 안내 글, 정적 파일(CSS, JS, 글꼴 목록)만 gzip 으로 줄여 보낸다. 휴대폰(쓰레드 앱 안 브라우저 등)에서
+    첫 화면이 뜨기 전 빈 화면 시간을 줄이려는 것. /api/ 응답은 압축하지 않는다(로그인 정보가 섞인 응답을 압축하면
+    BREACH 같은 공격 여지가 생길 수 있어서)."""
+
+    def __init__(self, app):
+        from starlette.middleware.gzip import GZipMiddleware
+        self.app = app
+        self.gz = GZipMiddleware(app, minimum_size=1024)
+
+    async def __call__(self, scope, receive, send):
+        path = scope.get("path", "") if scope["type"] == "http" else ""
+        if path == "/" or path.startswith(("/static/", "/guide")) or path in ("/about", "/llms.txt", "/sitemap.xml"):
+            await self.gz(scope, receive, send)
+        else:
+            await self.app(scope, receive, send)
+
+
+app.add_middleware(StaticGZip)
+
 hosts = [h.strip() for h in config.env_str("ALLOWED_HOSTS").split(",") if h.strip()]
 if hosts:  # 운영 주소가 아닌 이름(Host 헤더)으로 들어오는 요청을 거부합니다
     from starlette.middleware.trustedhost import TrustedHostMiddleware

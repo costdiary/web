@@ -27,15 +27,20 @@ function onboarding() {
   const other = (href, title, sub, btn) => h('li', null, h('a', { class: 'row', href },
     h('div', { class: 'row-main' }, h('span', { class: 'row-title' }, title), h('div', { class: 'row-sub' }, sub)),
     h('span', { class: 'btn ghost sm' }, btn)));
-  return h('section', { class: 'sheet' },
-    emptyBlock({
-      title: '처음이시군요. 메뉴 하나부터 해 봐요',
-      text: '메뉴 이름을 고르고 재료를 얼마에 샀는지만 적으면, 한 그릇에 얼마 남는지 바로 나와요.',
-    }),
-    h('a', { class: 'ob-main', href: '#/start' },
-      h('div', { class: 'row-main' }, h('span', { class: 'row-title' }, h('b', null, '메뉴 하나 원가 내보기')),
-        h('div', { class: 'row-sub' }, '3분이면 돼요. 김치찌개, 제육볶음처럼 메뉴 이름으로 시작해요.')),
-      h('span', { class: 'btn sm' }, '시작')),
+  // 2026-12-09 남기: 홈에서 메뉴 등록도 안 해 보고 나간다. 예전에는 설명 글 + 작은 '시작' 버튼 하나라
+  // 무엇을 하는 건지 감이 안 왔다. 이제 홈에서 바로 메뉴 이름을 누르면 그 메뉴의 재료 적는 화면으로 간다.
+  const pickMenu = (q) => () => { try { sessionStorage.setItem('cd-qs-pick', q); } catch { /* 검색 칸만 비어서 열림 */ } };
+  const find = h('input', { class: 'input ob-find', type: 'search', maxLength: 60, autocomplete: 'off', placeholder: '다른 메뉴 이름 (예: 순두부찌개)', 'aria-label': '메뉴 이름', enterkeyhint: 'search' });
+  const findGo = h('button', { class: 'btn', type: 'submit' }, '찾기');
+  const form = h('form', { class: 'ob-find-row', role: 'search' }, find, findGo);
+  form.addEventListener('submit', (e) => { e.preventDefault(); const q = find.value.trim(); if (!q) { find.focus(); return; } pickMenu(q)(); location.hash = '#/start'; });
+  return h('section', { class: 'sheet ob-first' },
+    h('p', { class: 'home-kicker' }, '첫 메뉴 원가 내보기, 3분이면 돼요'),
+    h('h2', { class: 'ob-q' }, '어떤 메뉴를 파세요?'),
+    h('p', { class: 'home-task-s' }, '하나만 눌러 보세요. 재료와 1인분 양은 채워 드려요. 산 가격만 적으면 한 그릇에 얼마 남는지 나와요.'),
+    h('div', { class: 'ob-menus' }, ['김치찌개', '제육볶음', '된장찌개', '떡볶이', '돈까스', '김밥', '비빔밥', '짜장면'].map((m) =>
+      h('a', { class: 'ob-menu', href: '#/start', onclick: pickMenu(m) }, m))),
+    form,
     h('details', { class: 'ob-more' },
       h('summary', { class: 'small' }, '다른 방법으로 시작하기'),
       h('ul', { class: 'rows', style: 'margin-top:8px' },
@@ -61,6 +66,11 @@ function todayLabel() {
 function nextTask(d) {
   const s = d.summary;
   const over = d.worst_menus.filter((m) => m.status !== 'good');
+  if (!s.menu_count) {
+    return { key: 'menu', tone: 'good', title: '첫 메뉴 원가를 내 보세요',
+      text: `식자재 ${s.ingredient_count}개가 들어 있어요. 메뉴 이름을 고르면 재료와 1인분 양을 채워 드리고, 한 그릇에 얼마 남는지 바로 나와요.`,
+      label: '메뉴 하나 원가 내보기', href: '#/start' };
+  }
   if (d.unpriced_count) {
     return { key: 'unpriced', tone: 'warn', title: `단가가 없는 식자재가 ${d.unpriced_count}개 있어요`,
       text: '단가가 없으면 그 재료는 메뉴 원가에 안 들어가요. 산 가격만 넣어 주세요.',
@@ -162,8 +172,9 @@ const helpLine = () => h('p', { class: 'home-help small' }, '쓰는 법이 헷�
 export async function render(box) {
   const d = await api('/api/dashboard');
   const s = d.summary;
-  box.append(h('div', { class: 'page-h' }, h('h1', null, '오늘의 원가', h('span', { class: 'sub' }, todayLabel()))));
-  if (!s.menu_count && !s.ingredient_count) {
+  const fresh = !s.menu_count && !s.ingredient_count;
+  box.append(h('div', { class: 'page-h' }, h('h1', null, fresh ? '반가워요, 사장님' : '오늘의 원가', h('span', { class: 'sub' }, todayLabel()))));
+  if (fresh) {
     box.append(onboarding(), helpLine());
     return;
   }

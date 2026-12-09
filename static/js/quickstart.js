@@ -174,5 +174,15 @@ export function render(box) {
       findIn, findList),
     step2,
     h('p', { class: 'xs muted', style: 'margin:12px 4px' }, '다른 방법으로 시작하려면 ', h('a', { href: '#/' }, '홈'), '으로 돌아가세요.'));
-  setTimeout(() => findIn.focus(), 50);
+  // 홈에서 메뉴 이름을 누르고 왔으면 그 메뉴를 바로 고른 상태로 연다(이름이 딱 맞는 게 없으면 검색 결과만 보여 준다).
+  let picked = '';
+  try { picked = sessionStorage.getItem('cd-qs-pick') || ''; sessionStorage.removeItem('cd-qs-pick'); } catch { /* 빈 검색 칸 */ }
+  if (picked) {
+    findIn.value = picked;
+    (async () => {
+      await search();
+      const exact = [...findList.querySelectorAll('.find-item')].find((b) => b.querySelector('b')?.textContent === picked);
+      if (exact && !exact.disabled) exact.click(); else findIn.focus();
+    })();
+  } else setTimeout(() => findIn.focus(), 50);
 }

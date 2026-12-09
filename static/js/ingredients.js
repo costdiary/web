@@ -43,7 +43,9 @@ export async function render(box) {
   }
 
   let q = '';
+  // 홈의 '확인해 볼 것'에서 누르고 오면 그 보기(오른 것, 확인 필요, 단가 없음)로 바로 연다. 한 번만 쓴다.
   let mode = 'all';
+  try { mode = sessionStorage.getItem('cd-ing-mode') || 'all'; sessionStorage.removeItem('cd-ing-mode'); } catch { /* 전체 보기 */ }
   const list = h('ul', { class: 'rows' });
   const info = h('p', { class: 'small muted', style: 'padding:14px 0 4px', hidden: true }, '조건에 맞는 식자재가 없습니다.');
   const cpBar = h('div', { class: 'cp-box', hidden: true });
@@ -51,6 +53,7 @@ export async function render(box) {
   const stale = items.filter((i) => i.display_price != null && (daysSince(i.price_checked_at) ?? 0) >= STALE_DAYS).length;
   const unpriced = items.filter((i) => i.display_price == null).length;
   const chipDefs = [['all', `전체 ${items.length}`], ['up', `오른 것 ${rising}`], ['stale', `확인 필요 ${stale}`], ...(unpriced ? [['nop', `단가 없음 ${unpriced}`]] : [])];
+  if (!chipDefs.some(([k]) => k === mode)) mode = 'all';
   const chips = h('div', { class: 'chips', role: 'group', 'aria-label': '보기 조건' });
   const paint = () => {
     const needle = q.trim().toLowerCase();

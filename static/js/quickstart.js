@@ -8,6 +8,7 @@ const BASE = { g: 1, kg: 1000, ml: 1, L: 1000, 개: 1 };
 const KIND_OF = { g: 'g', kg: 'g', ml: 'ml', L: 'ml', 개: 'ea' };
 const PACK_DEFAULT = { g: [1, 'kg'], ml: [1, 'L'], ea: [1, '개'] };
 const QTY_UNIT = { g: 'g', ml: 'ml', ea: '개' };
+export const QUICK_MENUS = ['김치찌개', '제육볶음', '된장찌개', '떡볶이', '돈까스', '김밥', '비빔밥', '짜장면'];
 
 export function render(box) {
   const canWrite = app.me.plan.writable;
@@ -34,6 +35,15 @@ export function render(box) {
       : [h('p', { class: 'small muted' }, '맞는 메뉴를 못 찾았어요. 비슷한 이름으로 찾아보거나, ', h('a', { href: '#/menus/new' }, '재료를 직접 넣어 만들어'), ' 주세요.')]));
   }
   findIn.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(search, 200); });
+  // 무엇을 쳐야 할지 몰라 멈추지 않게, 많이 파는 메뉴는 한 번에 눌러 시작한다(홈의 메뉴 버튼과 같은 목록)
+  const quick = h('div', { class: 'ob-menus qs-quick', 'aria-label': '많이 파는 메뉴' },
+    QUICK_MENUS.map((name) => h('button', { class: 'ob-menu', type: 'button', disabled: !canWrite, onclick: () => quickPick(name) }, name)));
+  async function quickPick(name) {
+    findIn.value = name;
+    await search();
+    const exact = [...findList.querySelectorAll('.find-item')].find((b) => b.querySelector('b')?.textContent === name);
+    if (exact && !exact.disabled) exact.click();
+  }
   findIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(timer); search(); } });
 
   async function pick(it, btn) {
@@ -44,6 +54,7 @@ export function render(box) {
     saveKey = `qs-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     lines = t.lines.map(lineRow);
     fill(findList);
+    quick.hidden = true;
     findIn.value = t.name;
     drawStep2();
     step2.hidden = false;
@@ -170,9 +181,15 @@ export function render(box) {
     h('div', { class: 'page-h' }, h('h1', null, '메뉴 하나 원가 내보기', h('span', { class: 'sub' }, '3분이면 돼요'))),
     h('section', { class: 'sheet' },
       h('div', { class: 'sheet-h' }, h('h2', null, '1. 어떤 메뉴를 파세요?')),
-      h('p', { class: 'small muted' }, '메뉴 이름을 넣으면 필요한 재료와 보통 1인분 양을 채워 드려요.'),
-      findIn, findList),
+      h('p', { class: 'small muted' }, '아래에서 고르거나 메뉴 이름을 치면 필요한 재료와 보통 1인분 양을 채워 드려요.'),
+      quick, findIn, findList),
     step2,
     h('p', { class: 'xs muted', style: 'margin:12px 4px' }, '다른 방법으로 시작하려면 ', h('a', { href: '#/' }, '홈'), '으로 돌아가세요.'));
-  setTimeout(() => findIn.focus(), 50);
+  // 홈에서 메뉴 이름을 누르고 왔으면 그 메뉴를 바로 고른 상태로 연다(이름이 딱 맞는 게 없으면 검색 결과만 보여 준다).
+  let picked = '';
+  try { picked = sessionStorage.getItem('cd-qs-pick') || ''; sessionStorage.removeItem('cd-qs-pick'); } catch { /* 빈 검색 칸 */ }
+  if (picked) {
+    findIn.value = picked;
+    quickPick(picked);
+  } else if (!window.matchMedia('(pointer: coarse)').matches) setTimeout(() => findIn.focus(), 50); // 휴대폰은 자판이 메뉴 버튼을 가려서 커서를 안 둔다
 }

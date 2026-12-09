@@ -419,11 +419,6 @@ def dashboard(user: dict = Depends(current_user), db=Depends(get_db)):
         "ORDER BY i.price_checked_at LIMIT 20",
         (uid, cutoff),
     ).fetchall()
-    invoices = db.execute(
-        "SELECT id, supplier, invoice_date, total, line_count, created_at FROM invoices "
-        "WHERE user_id = ? ORDER BY id DESC LIMIT 3",
-        (uid,),
-    ).fetchall()
     worst = sorted(rated, key=lambda m: -m["cost_ratio"])[:5]
     loss = []  # 배달앱에서 팔수록 적자인 메뉴
     for mv in menus:
@@ -459,7 +454,6 @@ def dashboard(user: dict = Depends(current_user), db=Depends(get_db)):
         "unpriced_count": unpriced,
         "estimated_menu_count": sum(1 for m in menus if m["estimated_count"]),
         "stale": [{"id": s["id"], "name": s["name"], "checked_at": s["price_checked_at"]} for s in stale[:5]],
-        "recent_invoices": [dict(i) for i in invoices],
     }
 
 

@@ -1,81 +1,21 @@
-/* 홈: 자주 하는 일 바로가기, 평균 원가율, 단가 상승, 원가율이 높은 메뉴, 확인이 필요한 식자재.
-   사장님이 휴대폰으로 가장 자주 하는 일(명세서 찍기 또는 단가 넣기, 매출 넣기, 메뉴 추가)을 제목 바로 아래에 둔다. */
-import { h, api, app, icon, n0, n1, nT, nPrice, ago, ymd, busy, refreshRoute, toast, ocrOn, invoiceEntry } from './core.js';
-import { marginBar, stamp, chg, num, emptyBlock, sgn } from './ui.js';
+/* 홈: 들어오자마자 "지금 할 일" 하나만 크게 보여 준다.
+   2026-12-09 남기: "홈 화면이 너무 어지러워서 뭘 어떻게 눌러야 하는지 모르는 것 같다."
+   예전 홈은 바로 가기 3칸, 요약 숫자 7개, 알림 띠, 배달 안내, 오른 식자재 막대그래프, 원가율 높은 메뉴,
+   단가 확인, 최근 명세서까지 한 화면에 쌓여 있어서 무엇부터 눌러야 할지 보이지 않았다.
+   지금 홈은 세 덩어리뿐이다.
+   1) 지금 할 일: 가게 상태를 보고 가장 급한 일 하나를 골라 큰 버튼 하나로 보여 준다(nextTask).
+   2) 우리 가게 원가율: 숫자 하나와 막대 하나.
+   3) 확인해 볼 것: 나머지 일을 한 줄씩. 누르면 그 내용이 있는 화면으로 간다.
+   자세한 목록(오른 식자재별 메뉴 영향, 메뉴별 막대)은 식자재·메뉴 화면에 이미 있어서 홈에서는 뺐다.
+   단가 넣기는 아래 가운데 버튼, 메뉴 추가는 메뉴 칸, 매출 넣기는 '전체'에 있다. */
+import { h, api, icon, n0, n1, nT, ago, busy, refreshRoute, toast, ocrOn, invoiceEntry } from './core.js';
+import { marginBar, stamp, emptyBlock, sgn } from './ui.js';
 import { openIngredientEditor } from './ingredients.js';
+import { QUICK_MENUS } from './quickstart.js';
 
-const pctNum = (v) => [h('span', { class: 'n' }, n1(v)), '%'];
-
-function impactRow(i, target) {
-  return h('a', { class: 'impact', href: `#/menus/${i.menu_id}` },
-    h('span', { class: 'impact-name' }, i.name),
-    h('span', { class: 'impact-num' }, pctNum(i.ratio_before), ' → ', h('b', null, pctNum(i.ratio_after)), ` (+${i.delta_pp.toFixed(1)}%p)`),
-    marginBar({ ratio: i.ratio_after, target, up: i.delta_pp }));
-}
-
-const MAX_ALERTS = 4; // 처음에 보여 줄 알림 수. 나머지는 '더 보기'
-const MAX_BARS = 3; // 알림 하나에서 막대까지 그려 줄 메뉴 수
-const BAR_MIN = 0.5; // 원가율이 이만큼(%p) 이상 오른 메뉴만 막대로 보여 준다
-const NOTE_MIN = 0.1; // 그보다 작아도 이만큼 이상이면 이름만 한 줄로, 더 작으면 생략
-
-function impactNote(list, tiny, lead) {
-  if (!list.length && !tiny) return null;
-  const kids = [];
-  if (list.length) {
-    kids.push(lead);
-    list.slice(0, 4).forEach((i, k) => {
-      if (k) kids.push(', ');
-      kids.push(h('a', { href: `#/menus/${i.menu_id}` }, i.name), ` +${i.delta_pp.toFixed(1)}%p`);
-    });
-    if (list.length > 4) kids.push(` 외 ${list.length - 4}개`);
-  }
-  if (tiny) kids.push(list.length ? ' · ' : '', `변화 ${NOTE_MIN}%p 미만 ${tiny}개는 생략`);
-  return h('p', { class: 'xs muted', style: 'margin-top:8px' }, kids);
-}
-
-function alertItem(a, target) {
-  const bars = a.impacts.filter((i) => i.delta_pp >= BAR_MIN).slice(0, MAX_BARS);
-  const barIds = new Set(bars.map((i) => i.menu_id));
-  const minor = a.impacts.filter((i) => i.delta_pp >= NOTE_MIN && !barIds.has(i.menu_id));
-  const tiny = a.impacts.filter((i) => i.delta_pp < NOTE_MIN).length;
-  let body;
-  if (!a.impacts.length) body = h('p', { class: 'small muted', style: 'margin-top:4px' }, '이 식자재를 쓰는 메뉴가 아직 없습니다.');
-  else if (!bars.length && !minor.length) body = h('p', { class: 'small muted', style: 'margin-top:4px' }, `쓰는 메뉴 ${a.impacts.length}개의 원가율 변화는 ${NOTE_MIN}%p 미만입니다.`);
-  else {
-    body = [
-      bars.length ? h('div', { class: 'impacts' }, bars.map((i) => impactRow(i, target))) : null,
-      impactNote(minor, tiny, bars.length ? '그 밖에 ' : '원가율이 오른 메뉴 '),
-    ];
-  }
-  return h('li', { class: 'alert-item' },
-    h('div', { class: 'alert-top' },
-      h('span', { class: 'name' }, a.name),
-      chg(a.change_pct),
-      h('span', { class: 'price' }, h('span', { class: 'n' }, nPrice(a.prev_price)), ' → ', h('span', { class: 'n' }, nPrice(a.price)), `원/${a.unit}`),
-      h('span', { class: 'when' }, ago(a.changed_at))),
-    body);
-}
-
-function alertList(alerts, target) {
-  const ul = h('ul', { class: 'rows' }, alerts.slice(0, MAX_ALERTS).map((a) => alertItem(a, target)));
-  const tail = alerts.slice(MAX_ALERTS);
-  if (!tail.length) return ul;
-  const more = h('button', { class: 'btn ghost sm', type: 'button', style: 'margin-top:10px' }, `나머지 ${tail.length}개 더 보기`);
-  more.addEventListener('click', () => { ul.append(...tail.map((a) => alertItem(a, target))); more.remove(); });
-  return h('div', null, ul, more);
-}
-
-function menuRow(m, target) {
-  return h('li', null,
-    h('a', { class: 'row', href: `#/menus/${m.id}` },
-      h('div', { class: 'row-main' }, h('span', { class: 'row-title' }, m.name, ' '), stamp(m.status),
-        h('div', { class: 'row-sub' }, `판매가 ${n0(m.price)}원 · 재료비 ${n0(m.cost)}원`)),
-      h('div', { class: 'row-end' }, h('span', { class: 'nu', style: 'font-size:1.375rem' }, h('span', { class: 'n' }, n1(m.cost_ratio)), h('span', { class: 'u' }, '%'))),
-      h('div', { class: 'row-wide' }, marginBar({ ratio: m.cost_ratio, target }),
-        m.status !== 'good' && m.recommended_price
-          ? h('p', { class: 'xs muted', style: 'margin-top:6px' }, `목표 ${nT(target)}%에 맞는 판매가 `, h('b', { class: 'n' }, n0(m.recommended_price)), '원',
-            m.price_gap > 0 ? ` (지금보다 +${n0(m.price_gap)}원)` : '')
-          : null)));
+/* 식자재 화면을 특정 보기(오른 것, 확인 필요, 단가 없음)로 열기 */
+function toIngredients(mode) {
+  return () => { try { sessionStorage.setItem('cd-ing-mode', mode); } catch { /* 저장 못 해도 전체 보기로 열림 */ } };
 }
 
 function onboarding() {
@@ -88,15 +28,20 @@ function onboarding() {
   const other = (href, title, sub, btn) => h('li', null, h('a', { class: 'row', href },
     h('div', { class: 'row-main' }, h('span', { class: 'row-title' }, title), h('div', { class: 'row-sub' }, sub)),
     h('span', { class: 'btn ghost sm' }, btn)));
-  return h('section', { class: 'sheet' },
-    emptyBlock({
-      title: '처음이시군요. 메뉴 하나부터 해 봐요',
-      text: '메뉴 이름을 고르고 재료를 얼마에 샀는지만 적으면, 한 그릇에 얼마 남는지 바로 나와요.',
-    }),
-    h('a', { class: 'ob-main', href: '#/start' },
-      h('div', { class: 'row-main' }, h('span', { class: 'row-title' }, h('b', null, '메뉴 하나 원가 내보기')),
-        h('div', { class: 'row-sub' }, '3분이면 돼요. 김치찌개, 제육볶음처럼 메뉴 이름으로 시작해요.')),
-      h('span', { class: 'btn sm' }, '시작')),
+  // 2026-12-09 남기: 홈에서 메뉴 등록도 안 해 보고 나간다. 예전에는 설명 글 + 작은 '시작' 버튼 하나라
+  // 무엇을 하는 건지 감이 안 왔다. 이제 홈에서 바로 메뉴 이름을 누르면 그 메뉴의 재료 적는 화면으로 간다.
+  const pickMenu = (q) => () => { try { sessionStorage.setItem('cd-qs-pick', q); } catch { /* 검색 칸만 비어서 열림 */ } };
+  const find = h('input', { class: 'input ob-find', type: 'search', maxLength: 60, autocomplete: 'off', placeholder: '다른 메뉴 이름 (예: 순두부찌개)', 'aria-label': '메뉴 이름', enterkeyhint: 'search' });
+  const findGo = h('button', { class: 'btn', type: 'submit' }, '찾기');
+  const form = h('form', { class: 'ob-find-row', role: 'search' }, find, findGo);
+  form.addEventListener('submit', (e) => { e.preventDefault(); const q = find.value.trim(); if (!q) { find.focus(); return; } pickMenu(q)(); location.hash = '#/start'; });
+  return h('section', { class: 'sheet ob-first' },
+    h('p', { class: 'home-kicker' }, '첫 메뉴 원가 내보기, 3분이면 돼요'),
+    h('h2', { class: 'ob-q' }, '어떤 메뉴를 파세요?'),
+    h('p', { class: 'home-task-s' }, '하나만 눌러 보세요. 재료와 1인분 양은 채워 드려요. 산 가격만 적으면 한 그릇에 얼마 남는지 나와요.'),
+    h('div', { class: 'ob-menus' }, QUICK_MENUS.map((m) =>
+      h('a', { class: 'ob-menu', href: '#/start', onclick: pickMenu(m) }, m))),
+    form,
     h('details', { class: 'ob-more' },
       h('summary', { class: 'small' }, '다른 방법으로 시작하기'),
       h('ul', { class: 'rows', style: 'margin-top:8px' },
@@ -116,134 +61,128 @@ function todayLabel() {
   return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${'일월화수목금토'[d.getUTCDay()]}요일`;
 }
 
-function quickActions() {
-  const act = (href, ic, label, sub, main = false) => h('a', { class: `qa${main ? ' qa-main' : ''}`, href },
-    h('span', { class: 'qa-ic', 'aria-hidden': 'true' }, icon(ic, 22)),
-    h('span', { class: 'qa-t' }, label), h('span', { class: 'qa-s' }, sub));
-  return h('nav', { class: 'qa-row', 'aria-label': '바로 하기' },
-    act('#/invoice', invoiceEntry().ic, invoiceEntry().label, invoiceEntry().sub, true),
-    act('#/sales', 'trend', '매출 넣기', '오늘·어제 매출'),
-    act('#/menus/new', 'plus', '메뉴 추가', '원가율 계산'));
+/* 가게 상태를 보고 가장 먼저 할 일 하나. 위에 있을수록 급하다.
+   단가 없는 재료가 있으면 다른 숫자가 다 틀리니 그게 먼저, 그다음 손해 보는 배달, 목표를 넘은 메뉴, 값이 오른 재료,
+   오래된 단가 순. 아무것도 없으면 매일 하는 일(명세서 단가 넣기). */
+function nextTask(d) {
+  const s = d.summary;
+  const over = d.worst_menus.filter((m) => m.status !== 'good');
+  if (!s.menu_count) {
+    return { key: 'menu', tone: 'good', title: '첫 메뉴 원가를 내 보세요',
+      text: `식자재 ${s.ingredient_count}개가 들어 있어요. 메뉴 이름을 고르면 재료와 1인분 양을 채워 드리고, 한 그릇에 얼마 남는지 바로 나와요.`,
+      label: '메뉴 하나 원가 내보기', href: '#/start' };
+  }
+  if (d.unpriced_count) {
+    return { key: 'unpriced', tone: 'warn', title: `단가가 없는 식자재가 ${d.unpriced_count}개 있어요`,
+      text: '단가가 없으면 그 재료는 메뉴 원가에 안 들어가요. 산 가격만 넣어 주세요.',
+      label: '단가 채우기', href: '#/ingredients', onclick: toIngredients('nop') };
+  }
+  if (d.delivery.loss_count) {
+    const x = d.delivery.loss[0];
+    return { key: 'loss', tone: 'bad', title: `${x.name}, ${x.channel}에서 팔면 손해예요`,
+      text: `배달 한 건에 ${sgn(x.profit)}원. ${x.recommended_price ? `배달 판매가를 ${n0(x.recommended_price)}원으로 올리면 목표에 맞아요.` : '판매가를 올리거나 재료비를 줄여야 해요.'}`,
+      label: `${x.name} 보기`, href: `#/menus/${x.menu_id}` };
+  }
+  if (over.length) {
+    const m = over[0];
+    return { key: 'over', tone: m.status, title: `${m.name}, 재료비가 판매가의 ${n1(m.cost_ratio)}%예요`,
+      text: m.recommended_price && m.price_gap > 0
+        ? `목표 ${nT(s.target)}%에 맞추려면 판매가 ${n0(m.recommended_price)}원(지금보다 ${n0(m.price_gap)}원 더). 재료를 바꿔 봐도 돼요.`
+        : `목표 ${nT(s.target)}%보다 높아요. 재료 양이나 판매가를 살펴봐 주세요.`,
+      label: `${m.name} 보기`, href: `#/menus/${m.id}` };
+  }
+  if (d.alerts.length) {
+    const a = d.alerts[0];
+    return { key: 'rising', tone: 'warn', title: `${a.name} 값이 ${Math.abs(a.change_pct).toFixed(1)}% 올랐어요`,
+      text: `${n0(a.prev_price)}원에서 ${n0(a.price)}원(${a.unit}당)으로 올랐어요. 이걸 쓰는 메뉴의 원가도 같이 올랐어요.`,
+      label: '오른 식자재 보기', href: '#/ingredients', onclick: toIngredients('up') };
+  }
+  if (d.stale.length) {
+    const i = d.stale[0];
+    return { key: 'stale', tone: 'warn', title: `${i.name} 단가, 지금도 같은가요?`,
+      text: `${ago(i.checked_at)}에 마지막으로 확인했어요. 요즘 산 가격과 같으면 그대로 저장만 하면 돼요.`,
+      label: '단가 확인하기', open: i.id };
+  }
+  const e = invoiceEntry();
+  return { key: 'daily', tone: 'good', title: '지금은 급한 일이 없어요',
+    text: ocrOn() ? '오늘 받은 거래명세서를 찍어 두면 값이 오른 재료를 바로 알려 드려요.' : '오늘 산 재료 가격을 넣어 두면 값이 오른 재료를 바로 알려 드려요.',
+    label: e.label, href: '#/invoice' };
 }
 
-/* 요약 숫자를 누르면 그 내용이 있는 곳으로 */
-function jump(id) {
-  return (e) => { const el = document.getElementById(id); if (!el) return; e.preventDefault(); el.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+function taskCard(t) {
+  const btn = t.open
+    ? h('button', { class: 'btn home-go', type: 'button', onclick: () => openIngredientEditor(t.open, refreshRoute) }, t.label, icon('chevron', 18))
+    : h('a', { class: 'btn home-go', href: t.href, onclick: t.onclick }, t.label, icon('chevron', 18));
+  return h('section', { class: `sheet home-task is-${t.tone}`, 'aria-labelledby': 'task-t' },
+    h('p', { class: 'home-kicker' }, '지금 할 일'),
+    h('h2', { id: 'task-t', class: 'home-task-t' }, t.title),
+    h('p', { class: 'home-task-s' }, t.text),
+    btn);
 }
+
+/* 우리 가게 원가율: 큰 숫자 하나, 막대 하나, 한 줄 설명 */
+function statusCard(s) {
+  if (s.avg_cost_ratio == null) {
+    return h('section', { class: 'sheet' }, emptyBlock({
+      title: '메뉴를 만들면 원가율이 나와요',
+      text: `식자재 ${s.ingredient_count}개가 등록되어 있어요. 메뉴에 재료와 양을 넣어 보세요.`,
+      actions: [h('a', { class: 'btn', href: '#/start' }, '메뉴 하나 원가 내보기')],
+    }));
+  }
+  const hasSales = (s.sales_total || 0) > 0;
+  // sales_ingredient_cost는 메뉴별 판매 수량만 넣어도 채워지는데 총 매출은 비어 있을 수 있다(분모 0). 매출이 있을 때만 쓴다.
+  const real = hasSales && s.sales_ingredient_cost != null;
+  const ratio = real ? (s.sales_ingredient_cost / s.sales_total) * 100 : s.avg_cost_ratio;
+  const st = ratio <= s.target ? 'good' : ratio <= s.target + 5 ? 'warn' : 'bad';
+  return h('section', { class: 'sheet home-status', 'aria-labelledby': 'st-t' },
+    h('div', { class: 'home-status-h' },
+      h('h2', { id: 'st-t' }, real ? '이번 달 원가율' : '우리 가게 원가율'),
+      h('span', { class: 'home-big' }, h('span', { class: 'n' }, n1(ratio)), '%'), stamp(st)),
+    marginBar({ ratio, target: s.target, big: true, labels: true }),
+    h('p', { class: 'kpi-sub' }, real
+      ? `이번 달 매출 ${n0(s.sales_total)}원 중 재료비 ${n0(s.sales_ingredient_cost)}원.`
+      : s.over_target
+        ? `메뉴 ${s.menu_count}개 중 ${s.over_target}개가 목표 ${nT(s.target)}%를 넘어요.`
+        : `메뉴 ${s.menu_count}개 모두 목표 ${nT(s.target)}% 안이에요.`));
+}
+
+/* 나머지 할 일을 한 줄씩. 지금 할 일 카드에 이미 나온 것은 뺀다. */
+function checkList(d, shown) {
+  const s = d.summary;
+  const over = d.worst_menus.filter((m) => m.status !== 'good').length ? s.over_target : 0;
+  const rows = [
+    ['unpriced', d.unpriced_count, '단가가 없는 식자재', '#/ingredients', toIngredients('nop')],
+    ['loss', d.delivery.loss_count, '배달하면 손해인 메뉴', '#/delivery'],
+    ['over', over, '목표 원가율을 넘는 메뉴', '#/menus'],
+    ['rising', s.rising_count, '요즘 값이 많이 오른 식자재', '#/ingredients', toIngredients('up')],
+    ['stale', s.stale_count, '단가를 확인할 식자재', '#/ingredients', toIngredients('stale')],
+    ['est', d.estimated_menu_count, '사진으로 양을 어림잡은 메뉴', '#/menus'],
+  ].filter(([k, c]) => c && (k !== shown || c > 1));
+  if (s.menu_count && !d.delivery.configured) rows.push(['delivery', -1, '배달앱 수수료 넣기', '#/delivery']);
+  if (!rows.length) return null;
+  return h('section', { class: 'sheet', 'aria-labelledby': 'ck-t' },
+    h('div', { class: 'sheet-h' }, h('h2', { id: 'ck-t' }, '확인해 볼 것')),
+    h('ul', { class: 'rows' }, rows.map(([, c, label, href, onclick]) => h('li', null,
+      h('a', { class: 'row home-check', href, onclick },
+        h('span', { class: 'row-title' }, label),
+        h('span', { class: 'home-check-end' }, c > 0 ? h('b', { class: 'n' }, `${n0(c)}개`) : null, icon('chevron', 18)))))));
+}
+
+const helpLine = () => h('p', { class: 'home-help small' }, '쓰는 법이 헷갈리면 ', h('a', { href: '#/help' }, '사용 설명서'), '를 보세요.');
 
 export async function render(box) {
   const d = await api('/api/dashboard');
   const s = d.summary;
-  box.append(h('div', { class: 'page-h' }, h('h1', null, '오늘의 원가', h('span', { class: 'sub' }, todayLabel())),
-    h('a', { class: 'btn ghost sm', href: '#/help' }, icon('book', 18), '사용 설명서')));
-  if (s.menu_count || s.ingredient_count) box.append(quickActions());
-  if (!s.menu_count && !s.ingredient_count) {
-    box.append(onboarding());
+  const fresh = !s.menu_count && !s.ingredient_count;
+  box.append(h('div', { class: 'page-h' }, h('h1', null, fresh ? '반가워요, 사장님' : '오늘의 원가', h('span', { class: 'sub' }, todayLabel()))));
+  if (fresh) {
+    box.append(onboarding(), helpLine());
     return;
   }
-
-  const kpi = h('section', { class: 'sheet', 'aria-label': '이번 달 요약' });
-  if (s.avg_cost_ratio == null) {
-    kpi.append(emptyBlock({
-      title: '메뉴를 등록하면 원가율이 계산됩니다',
-      text: `식자재 ${s.ingredient_count}개가 등록되어 있습니다. 메뉴에 재료와 양을 넣어 보세요.`,
-      actions: [h('a', { class: 'btn', href: '#/menus/new' }, '메뉴 만들기')],
-    }));
-  } else {
-    const st = s.avg_cost_ratio <= s.target ? 'good' : s.avg_cost_ratio <= s.target + 5 ? 'warn' : 'bad';
-    const hasSales = (s.sales_total || 0) > 0;
-    // sales_ingredient_cost는 "메뉴별 판매 수량"만 입력해도 채워지는데, 총 매출(sales_total)은
-    // 안 넣었을 수 있다 — 그러면 분모가 0이라 Infinity%가 나온다. 매출이 실제로 있을 때만 쓴다.
-    const estCost = hasSales && s.sales_ingredient_cost != null ? s.sales_ingredient_cost : (hasSales ? s.sales_total * s.avg_cost_ratio / 100 : null);
-    const costLabel = hasSales && s.sales_ingredient_cost != null ? '재료비' : '재료비(추정)';
-    const ratioNow = hasSales && s.sales_ingredient_cost != null ? (s.sales_ingredient_cost / s.sales_total) * 100 : s.avg_cost_ratio;
-    kpi.append(
-      h('p', { class: 'kpi-label' }, hasSales ? '이번 달 매출' : '메뉴 평균 원가율'));
-    if (hasSales) {
-      kpi.append(
-        h('div', { class: 'money-row' },
-          h('div', { class: 'money-item' },
-            h('dt', null, '판매금액'),
-            h('dd', null, h('span', { class: 'n' }, n0(s.sales_total)), h('span', { class: 'u' }, '원'))),
-          h('div', { class: 'money-item' },
-            h('dt', null, costLabel),
-            h('dd', null, h('span', { class: 'n' }, n0(estCost)), h('span', { class: 'u' }, '원')))),
-        h('p', { class: 'ratio-line' }, '원가율 ', h('span', { class: 'n' }, n1(ratioNow)), '%', stamp(st)));
-    } else {
-      kpi.append(
-        h('p', { class: 'ratio-line' }, '원가율 ', h('span', { class: 'n' }, n1(s.avg_cost_ratio)), '%', stamp(st)),
-        h('p', { class: 'kpi-sub', style: 'margin-top:0' }, h('a', { href: '#/sales' }, '이번 달 매출을 입력'), '하면 판매금액·재료비가 여기 먼저 보여요.'));
-    }
-    kpi.append(
-      marginBar({ ratio: ratioNow, target: s.target, big: true, labels: true }),
-      h('p', { class: 'kpi-sub' }, s.over_target
-        ? `목표 ${nT(s.target)}%를 넘는 메뉴가 ${s.menu_count}개 중 ${s.over_target}개입니다.`
-        : `메뉴 ${s.menu_count}개가 모두 목표 ${nT(s.target)}% 안에 있습니다.`),
-      h('dl', { class: 'ledger' },
-        h('div', null, h('dt', null, h('a', { href: '#/ingredients' }, '식자재')), h('dd', null, num(n0(s.ingredient_count), '개'))),
-        h('div', null, h('dt', null, h('a', { href: '#al-t', onclick: jump('al-t') }, '최근 30일 오른 식자재')), h('dd', null, num(n0(s.rising_count), '개'))),
-        h('div', null, h('dt', null, s.stale_count ? h('a', { href: '#st-t', onclick: jump('st-t') }, '단가 확인이 필요한 식자재') : '단가 확인이 필요한 식자재'), h('dd', null, num(n0(s.stale_count), '개')))));
-  }
-  box.append(kpi);
-
-  const notes = [];
-  if (d.unpriced_count) notes.push(h('p', null, h('b', null, `단가가 없는 식자재 ${d.unpriced_count}개. `), '이 재료는 메뉴 원가에 아직 들어가지 않습니다. ', h('a', { href: '#/invoice' }, '거래명세서를 올리거나'), ' ', h('a', { href: '#/ingredients' }, '직접 단가를 넣어'), ' 주세요.'));
-  if (d.estimated_menu_count) notes.push(h('p', null, h('b', null, `사진으로 추정한 양이 들어 있는 메뉴 ${d.estimated_menu_count}개. `), '실제로 재 보고 고치면 원가율이 정확해집니다. ', h('a', { href: '#/menus' }, '메뉴에서 확인하기')));
-  if (notes.length) box.append(h('div', { class: 'note-warn', role: 'status', style: 'margin:12px 0' }, notes));
-  const unread = app.me.notifications?.unread || 0;
-  if (unread) {
-    box.append(h('a', { class: 'notif-strip', href: '#/notifications' },
-      icon('bell', 18), h('span', null, h('b', null, `확인할 알림 ${unread}개`), ' · 단가 변동, 배달 적자 등'), icon('chevron', 16)));
-  }
-  if (s.menu_count && !d.delivery.configured) {
-    box.append(h('div', { class: 'banner info', style: 'margin:12px 0' }, h('div', null, h('b', null, '배달앱에서 팔고 계신가요? '),
-      '배민·쿠팡이츠 수수료를 켜 두면 메뉴마다 배달 주문 한 건에 실제로 남는 돈을 계산합니다. ', h('a', { href: '#/delivery' }, '수수료 설정하기'))));
-  }
-
-  const left = h('div', { class: 'stack' });
-  const right = h('div', { class: 'stack' });
-
-  const alerts = h('section', { class: 'sheet', 'aria-labelledby': 'al-t' },
-    h('div', { class: 'sheet-h' }, h('h2', { id: 'al-t' }, '단가가 오른 식자재'), h('span', { class: 'sub' }, `${nT(app.me.settings.alert_pct)}% 이상, 최근 30일`)));
-  if (d.alerts.length) alerts.append(alertList(d.alerts, s.target));
-  else alerts.append(emptyBlock({
-    title: '오른 식자재가 없습니다',
-    text: '거래명세서를 올리면 이전 단가와 비교해 이곳에 알려 드립니다.',
-    actions: [h('a', { class: 'btn ghost sm', href: '#/invoice' }, '명세서 올리기')],
-  }));
-  left.append(alerts);
-
-  if (d.delivery.loss_count) {
-    right.append(h('section', { class: 'sheet', 'aria-labelledby': 'dl-t' },
-      h('div', { class: 'sheet-h' }, h('h2', { id: 'dl-t' }, '배달앱에서 팔면 적자인 메뉴'), h('a', { class: 'small', href: '#/delivery' }, '수수료 설정')),
-      h('ul', { class: 'rows' }, d.delivery.loss.map((x) => h('li', null, h('a', { class: 'row', href: `#/menus/${x.menu_id}` },
-        h('div', { class: 'row-main' }, h('span', { class: 'row-title' }, x.name), h('span', { class: 'tag bad' }, x.channel),
-          h('div', { class: 'row-sub' }, x.recommended_price ? `목표에 맞는 배달 판매가 ${n0(x.recommended_price)}원` : '판매가를 올리거나 재료비를 줄여야 합니다')),
-        h('div', { class: 'row-end' }, h('span', { class: 'nu', style: 'color:var(--red)' }, h('span', { class: 'n' }, sgn(x.profit)), h('span', { class: 'u' }, '원/건'))))))),
-      d.delivery.loss_count > d.delivery.loss.length ? h('p', { class: 'xs muted', style: 'margin-top:8px' }, `그 밖에 ${d.delivery.loss_count - d.delivery.loss.length}건`) : null));
-  }
-  if (d.worst_menus.length) {
-    right.append(h('section', { class: 'sheet', 'aria-labelledby': 'wm-t' },
-      h('div', { class: 'sheet-h' }, h('h2', { id: 'wm-t' }, '원가율이 높은 메뉴'), h('a', { class: 'small', href: '#/menus' }, '전체 보기')),
-      h('ul', { class: 'rows' }, d.worst_menus.slice(0, 4).map((m) => menuRow(m, s.target)))));
-  }
-  if (d.stale.length) {
-    right.append(h('section', { class: 'sheet', 'aria-labelledby': 'st-t' },
-      h('div', { class: 'sheet-h' }, h('h2', { id: 'st-t' }, '단가를 확인할 때가 됐어요'), h('span', { class: 'sub' }, '45일 넘게 그대로')),
-      h('ul', { class: 'rows' }, d.stale.map((i) => {
-        const b = h('button', { class: 'btn ghost sm', type: 'button' }, '단가 확인');
-        b.addEventListener('click', () => openIngredientEditor(i.id, refreshRoute));
-        return h('li', null, h('div', { class: 'row' },
-          h('div', { class: 'row-main' }, h('span', { class: 'row-title' }, i.name), h('div', { class: 'row-sub' }, `${ago(i.checked_at)} 확인`)), b));
-      }))));
-  }
-  if (d.recent_invoices.length) {
-    right.append(h('section', { class: 'sheet', 'aria-labelledby': 'iv-t' },
-      h('div', { class: 'sheet-h' }, h('h2', { id: 'iv-t' }, '최근 반영한 명세서')),
-      h('ul', { class: 'rows' }, d.recent_invoices.map((v) => h('li', null, h('div', { class: 'row' },
-        h('div', { class: 'row-main' }, h('span', { class: 'row-title' }, v.supplier || '거래처 미입력'),
-          h('div', { class: 'row-sub' }, `${ymd(v.invoice_date || v.created_at)} · ${v.line_count}개 품목`)),
-        v.total ? num(n0(v.total), '원') : null))))));
-  }
-  box.append(h('div', { class: 'cols', style: 'margin-top:16px' }, left, right));
+  const t = nextTask(d);
+  box.append(h('div', { class: 'home' },
+    taskCard(t),
+    statusCard(s),
+    checkList(d, t.key),
+    helpLine()));
 }

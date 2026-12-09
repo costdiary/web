@@ -11,6 +11,7 @@
 import { h, api, icon, n0, n1, nT, ago, busy, refreshRoute, toast, ocrOn, invoiceEntry } from './core.js';
 import { marginBar, stamp, emptyBlock, sgn } from './ui.js';
 import { openIngredientEditor } from './ingredients.js';
+import { QUICK_MENUS } from './quickstart.js';
 
 /* 식자재 화면을 특정 보기(오른 것, 확인 필요, 단가 없음)로 열기 */
 function toIngredients(mode) {
@@ -38,7 +39,7 @@ function onboarding() {
     h('p', { class: 'home-kicker' }, '첫 메뉴 원가 내보기, 3분이면 돼요'),
     h('h2', { class: 'ob-q' }, '어떤 메뉴를 파세요?'),
     h('p', { class: 'home-task-s' }, '하나만 눌러 보세요. 재료와 1인분 양은 채워 드려요. 산 가격만 적으면 한 그릇에 얼마 남는지 나와요.'),
-    h('div', { class: 'ob-menus' }, ['김치찌개', '제육볶음', '된장찌개', '떡볶이', '돈까스', '김밥', '비빔밥', '짜장면'].map((m) =>
+    h('div', { class: 'ob-menus' }, QUICK_MENUS.map((m) =>
       h('a', { class: 'ob-menu', href: '#/start', onclick: pickMenu(m) }, m))),
     form,
     h('details', { class: 'ob-more' },

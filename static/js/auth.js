@@ -204,6 +204,8 @@ export function openSignup({ onDone, verified = null, prefill = {} } = {}) {
       finished = true;
       jx('done', 'email', { now: true });
       dlg.close();
+      // 막 가입한 사장님은 빈 홈 대신 바로 '메뉴 하나 원가 내보기'로 (replaceState라 hashchange 없이 boot가 이 주소로 연다)
+      history.replaceState(null, '', '#/start');
       if (onDone) await onDone();
     });
   });

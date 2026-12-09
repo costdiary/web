@@ -442,7 +442,7 @@ export async function renderUser(box, id) {
       h('div', { class: 'sheet-h' }, h('h2', null, '최근 보안 기록')),
       h('ul', { class: 'rows' }, u.recent_events.map((e) => h('li', null, h('div', { class: 'row' },
         h('div', { class: 'row-main' }, h('span', { class: 'row-title' }, e.event), h('div', { class: 'row-sub' }, e.detail || '')),
-        h('div', { class: 'row-end xs muted' }, fmt(e.at))))))) : null,
+        h('div', { class: 'row-end xs muted' }, fmt(e.at))))))) : '',
     await userActivitySection(id));
 }
 

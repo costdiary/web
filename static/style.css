@@ -2631,3 +2631,4 @@ a.id-term-name:hover { text-decoration: underline; }
 .ob-find-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin-top: 10px; }
 .ob-find-row .input { min-height: 52px; font-size: 1rem; }
 .ob-find-row .btn { min-height: 52px; }
+.qs-quick { margin: 4px 0 12px; }

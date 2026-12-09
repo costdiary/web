@@ -252,6 +252,19 @@ function demoMenu() {
       h('div', { class: 'lp-stack-wrap' }, h('span', { class: 'lp-mini' }, '재료비 구성'), stack, legend)));
 }
 
+/* 배달 한 그릇 계산(계산 데모 2와 첫 화면 예시가 같이 쓴다) */
+function deliveryParts({ ch, sale, deliv, coupon, pork }) {
+  const cost = jeyukCost(pork).total;
+  const vat = ch.key === 'store' ? 1 : 1.1;
+  const cp = ch.key === 'store' ? 0 : coupon;
+  const after = ch.after && cp > 0;
+  const base = after ? Math.max(0, sale - cp) : sale; // 수수료를 매기는 금액
+  const fee = (base * ch.fee) / 100 * vat;
+  const pay = (base * ch.pay) / 100 * vat;
+  const dv = ch.key === 'store' ? 0 : deliv * vat;
+  return { cost, vat, cp, after, base, fee, pay, dv, net: sale - cp - fee - pay - dv - cost };
+}
+
 /* ─── 계산 데모 2: 배달 한 건 손익 ─── */
 function demoDelivery() {
   let ch = APPS[1];
@@ -281,15 +294,7 @@ function demoDelivery() {
   function paint() {
     priceS.set(state.price);
     const sale = state.price;
-    const cost = jeyukCost(state.pork).total;
-    const vat = ch.key === 'store' ? 1 : 1.1;
-    const cp = ch.key === 'store' ? 0 : coupon;
-    const after = ch.after && cp > 0;
-    const base = after ? Math.max(0, sale - cp) : sale; // 수수료를 매기는 금액
-    const fee = (base * ch.fee) / 100 * vat;
-    const pay = (base * ch.pay) / 100 * vat;
-    const dv = ch.key === 'store' ? 0 : deliv * vat;
-    const net = sale - cp - fee - pay - dv - cost;
+    const { cost, vat, cp, after, base, fee, pay, dv, net } = deliveryParts({ ch, sale, deliv, coupon, pork: state.pork });
     const feeNote = (pct) => (cp ? `${n0(base)}원 × ${pct}% + 부가세` : `${pct}% + 부가세`);
     const max = sale;
     const line = (label, v, cls, note) => h('li', { class: cls },
@@ -499,6 +504,16 @@ function socialLine(pub) {
   return on.length ? `이메일이나 ${on.join('·')} 계정으로 바로 가입할 수 있어요.` : '이메일만 있으면 바로 가입하고 써 볼 수 있어요.';
 }
 
+/* 첫 화면에서 바로 보이는 답: 기본값(배민, 제육볶음)으로 계산한 한 그릇 남는 돈. 누르면 계산기로 내려간다. */
+function heroAnswer(jump) {
+  const ch = APPS[1];
+  const { net } = deliveryParts({ ch, sale: state.price, deliv: ch.deliv, coupon: 0, pork: state.pork });
+  return h('a', { class: 'lp-answer rv', href: '#lp-features', onclick: jump('lp-features') },
+    h('span', { class: 'lp-answer-k' }, `예시: ${ch.label}에서 제육볶음 ${won(state.price)}에 팔면`),
+    h('span', { class: 'lp-answer-v' }, '한 그릇 남는 돈 ', h('b', { class: 'lp-num' }, won(Math.round(net)))),
+    h('span', { class: 'lp-answer-go' }, '내 가격으로 바꿔 보기', icon('chevron', 16)));
+}
+
 /* ─── 페이지 ─── */
 export function renderLanding(root, onAuth) {
   const pub = app.pub || {};
@@ -541,7 +556,8 @@ export function renderLanding(root, onAuth) {
           h('div', { class: 'lp-hero-copy' },
             h('p', { class: 'lp-eyebrow rv' }, '배달하는 식당 사장님을 위한 원가 계산기'),
             h('h1', { id: 'lp-hero-t', class: 'rv' }, '배달 한 그릇,', h('br'), h('span', { class: 'lp-hl' }, '수수료 떼면'), h('br'), '얼마 남나요?'),
-            h('p', { class: 'lp-lead rv' }, '배달앱 수수료, 배달비, 재료비까지 빼고 한 그릇에 실제로 남는 돈을 계산해 드려요. 가입 없이 바로 넣어 보세요.'),
+            h('p', { class: 'lp-lead rv' }, '배달앱 수수료, 배달비, 재료비까지 빼면 한 그릇에 실제로 얼마 남는지 보여 드려요.'),
+            heroAnswer(jump),
             h('div', { class: 'lp-cta-row rv' },
               h('a', { class: 'lp-btn is-primary is-lg', href: '#lp-features', onclick: jump('lp-features') }, '가입 없이 계산해 보기'),
               cta('시작하기', 'is-ghost is-lg', '맨 위 시작하기')),

@@ -171,11 +171,61 @@
   <link rel="apple-touch-icon" href="/static/brand/touch-icon-192.png">
   <link rel="stylesheet" href="/static/style.css?v=25">
   <link rel="stylesheet" href="/static/fonts/noto/noto.css?v=1">
-  <link rel="stylesheet" href="/static/landing.css?v=7">
+  <link rel="stylesheet" href="/static/landing.css?v=8">
+  <!-- 첫 화면 JS 를 한꺼번에 미리 받기(import 를 따라 차례로 받느라 느린 휴대폰에서 빈 화면이 길어지는 것 방지).
+       목록은 main.js 의 import 와 같아야 한다: tests/test_landing_speed.py 가 확인한다. -->
+  <link rel="modulepreload" href="/static/js/core.js">
+  <link rel="modulepreload" href="/static/js/ui.js">
+  <link rel="modulepreload" href="/static/js/landing.js?v=29">
+  <link rel="modulepreload" href="/static/js/dashboard.js">
+  <link rel="modulepreload" href="/static/js/ingredients.js">
+  <link rel="modulepreload" href="/static/js/menus.js">
+  <link rel="modulepreload" href="/static/js/invoice.js">
+  <link rel="modulepreload" href="/static/js/settings.js">
+  <link rel="modulepreload" href="/static/js/breakeven.js">
+  <link rel="modulepreload" href="/static/js/sales.js">
+  <link rel="modulepreload" href="/static/js/area.js">
+  <link rel="modulepreload" href="/static/js/channels.js">
+  <link rel="modulepreload" href="/static/js/recipe.js">
+  <link rel="modulepreload" href="/static/js/import.js">
+  <link rel="modulepreload" href="/static/js/labor.js">
+  <link rel="modulepreload" href="/static/js/more.js">
+  <link rel="modulepreload" href="/static/js/notifications.js">
+  <link rel="modulepreload" href="/static/js/preps.js">
+  <link rel="modulepreload" href="/static/js/menumap.js">
+  <link rel="modulepreload" href="/static/js/ideas.js">
+  <link rel="modulepreload" href="/static/js/orders.js">
+  <link rel="modulepreload" href="/static/js/donate.js">
+  <link rel="modulepreload" href="/static/js/admin.js">
+  <link rel="modulepreload" href="/static/js/feedback.js">
+  <link rel="modulepreload" href="/static/js/analytics.js">
+  <link rel="modulepreload" href="/static/js/auth.js">
+  <link rel="modulepreload" href="/static/js/identity.js">
+  <link rel="modulepreload" href="/static/js/help.js">
+  <link rel="modulepreload" href="/static/js/quickstart.js">
+  <link rel="modulepreload" href="/static/js/firstsrc.js">
+  <link rel="modulepreload" href="/static/js/journey.js">
+  <link rel="modulepreload" href="/static/js/activity.js">
+  <link rel="modulepreload" href="/static/js/legal.js">
+  <link rel="modulepreload" href="/static/js/calc.js">
+  <link rel="modulepreload" href="/static/js/menutabs.js">
+  <link rel="modulepreload" href="/static/js/mailproof.js">
 </head>
 <body>
   <a class="skip" href="#main">본문으로 건너뛰기</a>
   <div id="app">
+    <!-- 앱 스크립트(모듈 수십 개 + /api/public)가 뜨기 전에도 첫 화면이 비어 보이지 않게 하는 정적 머리글.
+         renderLanding / 앱 화면이 #app을 통째로 바꾸므로 자바스크립트가 뜨면 저절로 사라집니다.
+         글은 landing.js 첫 화면과 같게 둔다. -->
+    <div class="lp lp-boot" aria-hidden="true">
+      <div class="lp-top"><div class="lp-wrap lp-top-in"><span class="lp-brand"><img class="lp-logo is-light" src="/static/brand/logo.png" alt="" width="521" height="120"><img class="lp-logo is-dark" src="/static/brand/logo-dark.png" alt="" width="521" height="120"></span></div></div>
+      <div class="lp-hero"><div class="lp-wrap lp-hero-in"><div class="lp-hero-copy">
+        <p class="lp-eyebrow">배달하는 식당 사장님을 위한 원가 계산기</p>
+        <p class="lp-boot-h">배달 한 그릇,<br><span class="lp-hl">수수료 떼면</span><br>얼마 남나요?</p>
+        <p class="lp-lead">배달앱 수수료, 배달비, 재료비까지 빼면 한 그릇에 실제로 얼마 남는지 보여 드려요.</p>
+        <p class="lp-boot-wait">계산기를 불러오는 중이에요…</p>
+      </div></div></div>
+    </div>
     <!-- 자바스크립트를 실행하지 않는 검색엔진·AI 수집기를 위한 소개 글. 앱이 뜨면 이 내용은 실제 화면으로 바뀝니다. -->
     <main class="seo-pre" lang="ko">
       <h1>원가다이어리 · 식당 원가계산기, 메뉴 원가율·영수증 관리 무료 앱</h1>
@@ -253,7 +303,7 @@
   </div>
   <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
   <noscript><p class="noscript">원가다이어리는 자바스크립트를 켜야 사용할 수 있습니다.</p></noscript>
-  <script type="module" src="/static/js/main.js?v=37"></script>
+  <script type="module" src="/static/js/main.js?v=38"></script>
   <script type="module" src="/static/js/inspect.js"></script>
 </body>
 </html>

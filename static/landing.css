@@ -147,11 +147,18 @@
 .lp-hero-in { position: relative; display: grid; gap: 40px; align-items: center; }
 @media (min-width: 960px) { .lp-hero { padding: 72px 0 96px; } .lp-hero-in { grid-template-columns: minmax(0, 1.02fr) minmax(0, 1fr); gap: 56px; } }
 .lp-eyebrow { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; background: var(--blue-soft); color: var(--blue); font-size: 0.875rem; font-weight: 700; }
-.lp-hero h1 { position: relative; isolation: isolate; margin-top: 18px; font-size: clamp(2.375rem, 6.4vw, 4rem); line-height: 1.14; letter-spacing: -0.035em; font-weight: 800; }
+.lp-hero h1, .lp-hero .lp-boot-h { position: relative; isolation: isolate; margin-top: 18px; font-size: clamp(2.375rem, 6.4vw, 4rem); line-height: 1.14; letter-spacing: -0.035em; font-weight: 800; }
 .lp-hl { position: relative; white-space: nowrap; color: var(--blue); }
 .lp-hl::after { content: ""; position: absolute; left: -2px; right: -2px; bottom: 0.06em; height: 0.2em; border-radius: 4px; background: color-mix(in srgb, var(--accent) 70%, transparent); z-index: -1; transform-origin: left; transform: scaleX(0); transition: transform 700ms var(--ease) 500ms; }
 .lp-hero .rv.is-in .lp-hl::after, .lp-hero h1.is-in .lp-hl::after { transform: scaleX(1); }
 .lp-lead { margin-top: 18px; max-width: 34em; font-size: clamp(1.0625rem, 1.6vw, 1.25rem); line-height: 1.65; color: var(--ink-2); }
+/* 첫 화면 예시 답(배민 제육볶음 한 그릇 남는 돈). 누르면 계산기로 */
+.lp-answer { display: grid; gap: 2px; max-width: 26rem; margin-top: 20px; padding: 14px 18px; border: 1px solid var(--rule-2); border-left: 4px solid var(--accent); border-radius: 14px; background: var(--sheet); color: var(--ink); text-decoration: none; box-shadow: var(--shadow-1); }
+.lp-answer-k { font-size: 0.9375rem; color: var(--ink-2); }
+.lp-answer-v { font-size: 1.125rem; font-weight: 700; }
+.lp-answer-v b { font-size: 1.75rem; color: var(--red); margin-left: 4px; }
+.lp-answer-go { display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; font-size: 0.9375rem; font-weight: 700; color: var(--blue); }
+.lp-answer:hover .lp-answer-go, .lp-answer:focus-visible .lp-answer-go { text-decoration: underline; }
 .lp-cta-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; }
 .lp-cta-row.is-center { justify-content: center; }
 .lp-proof { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 22px; font-size: 0.9375rem; font-weight: 600; color: var(--ink-2); }
@@ -406,6 +413,12 @@ details[open] > summary .lp-faq-ic::after { transform: rotate(0deg); }
 /* ─── 나타나기 ─── */
 .lp .rv { opacity: 0; transform: translateY(18px); transition: opacity 640ms var(--ease), transform 640ms var(--ease); transition-delay: var(--d, 0ms); }
 .lp .rv.is-in { opacity: 1; transform: none; }
+/* 첫 화면 글은 기다리지 않고 바로 보이게(느린 휴대폰에서 빈 화면처럼 보이지 않도록) */
+.lp .lp-hero-copy .rv { opacity: 1; transform: none; transition: none; }
+.lp-boot .lp-hl::after { transform: scaleX(1); }
+.lp-boot-wait { margin-top: 28px; font-size: 0.9375rem; color: var(--ink-3, var(--ink-2)); animation: lp-boot-pulse 1.2s ease-in-out infinite alternate; }
+@keyframes lp-boot-pulse { from { opacity: .45; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .lp-boot-wait { animation: none; } }
 .lp-hero-copy .rv:nth-child(2) { --d: 60ms; }
 .lp-hero-copy .rv:nth-child(3) { --d: 120ms; }
 .lp-hero-copy .rv:nth-child(4) { --d: 180ms; }
@@ -437,8 +450,8 @@ details[open] > summary .lp-faq-ic::after { transform: rotate(0deg); }
 .lp button, .lp a, .lp summary, .lp-range { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 
 /* ─── 글꼴: 제목은 Noto Serif KR(다이어리 느낌), 본문·숫자는 Noto Sans KR(가독성) ─── */
-.lp h1, .lp h2, .lp h3, .lp-brand-name, .lp-price-big span, .lp-step-no, .lp-pain h3 { font-family: var(--serif); font-weight: 700; }
-.lp-hero h1 { letter-spacing: -0.02em; line-height: 1.22; }
+.lp h1, .lp .lp-boot-h, .lp h2, .lp h3, .lp-brand-name, .lp-price-big span, .lp-step-no, .lp-pain h3 { font-family: var(--serif); font-weight: 700; }
+.lp-hero h1, .lp-hero .lp-boot-h { letter-spacing: -0.02em; line-height: 1.22; }
 .lp-sec-h h2, .lp-price h2, .lp-final h2, .lp-demo-copy h3 { letter-spacing: -0.02em; }
 .lp-price h2 { font-family: var(--sans); }
 .lp-num { font-family: var(--sans); font-weight: 700; letter-spacing: -0.01em; }
@@ -494,7 +507,7 @@ details[open] > summary .lp-faq-ic::after { transform: rotate(0deg); }
   .lp-hero { padding: 20px 0 48px; }
   .lp-hero-in { gap: 28px; }
   .lp-eyebrow { padding: 4px 10px; font-size: 0.8125rem; }
-  .lp-hero h1 { margin-top: 12px; font-size: clamp(2rem, 8.6vw, 2.5rem); }
+  .lp-hero h1, .lp-hero .lp-boot-h { margin-top: 12px; font-size: clamp(2rem, 8.6vw, 2.5rem); }
   .lp-lead { margin-top: 12px; font-size: 1rem; }
   .lp-cta-row { margin-top: 20px; }
   .lp-hide-m { display: none; }

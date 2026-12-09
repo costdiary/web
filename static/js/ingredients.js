@@ -238,7 +238,7 @@ export async function openIngredientEditor(id, onChange, preset = {}) {
     form.append(
       h('div', { class: 'h-sec' }, '가격 이력'),
       histBox,
-      detail.coupang ? coupangBox(detail.coupang) : null,
+      detail.coupang ? coupangBox(detail.coupang) : '', // DOM append는 null을 'null' 글자로 넣는다
       h('div', { class: 'h-sec' }, '쓰고 있는 메뉴'),
       detail.used_in.length
         ? h('ul', { class: 'hist' }, detail.used_in.map((m) => h('li', null,

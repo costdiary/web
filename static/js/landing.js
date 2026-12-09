@@ -296,13 +296,14 @@ function demoDelivery() {
       h('span', { class: 'lp-fall-l' }, label, note ? h('small', null, note) : null),
       h('span', { class: 'lp-fall-bar' }, h('i', { style: { width: `${Math.min(100, (Math.abs(v) / max) * 100)}%` } })),
       h('b', { class: 'lp-num' }, `${v < 0 ? '−' : ''}${won(Math.abs(v))}`));
-    rows.replaceChildren(
+    // replaceChildren는 null을 글자 'null'로 넣으므로 빈 줄은 걸러 낸다
+    rows.replaceChildren(...[
       line('판매가', sale, 'is-sale'),
       cp ? line('쿠폰 할인', -cp, 'is-minus', '사장님 부담') : null,
       ch.fee ? line('중개 수수료', -fee, 'is-minus', feeNote(ch.fee)) : null,
       ch.pay ? line('결제 수수료', -pay, 'is-minus', feeNote(ch.pay)) : null,
       dv ? line('배달비', -dv, 'is-minus', '부가세 포함') : null,
-      line('재료비', -cost, 'is-cost'));
+      line('재료비', -cost, 'is-cost')].filter(Boolean));
     tween(netN, net, (v) => `${v < 0 ? '−' : ''}${won(Math.abs(v))}`);
     netN.closest('.lp-net')?.setAttribute('data-neg', String(net < 0));
     const rate = (net / sale) * 100;
@@ -543,7 +544,7 @@ export function renderLanding(root, onAuth) {
             h('p', { class: 'lp-lead rv' }, '배달앱 수수료, 배달비, 재료비까지 빼고 한 그릇에 실제로 남는 돈을 계산해 드려요. 가입 없이 바로 넣어 보세요.'),
             h('div', { class: 'lp-cta-row rv' },
               h('a', { class: 'lp-btn is-primary is-lg', href: '#lp-features', onclick: jump('lp-features') }, '가입 없이 계산해 보기'),
-              cta('시작하기', 'is-ghost is-lg', '맨 위 시작하기')),
+              cta('무료로 가입하고 시작', 'is-ghost is-lg', '맨 위 시작하기')),
             h('ul', { class: 'lp-proof rv' },
               h('li', null, icon('check', 16), '모든 기능 무료'),
               h('li', null, icon('check', 16), '개수 제한 없음'),

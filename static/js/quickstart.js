@@ -34,6 +34,17 @@ export function render(box) {
       : [h('p', { class: 'small muted' }, '맞는 메뉴를 못 찾았어요. 비슷한 이름으로 찾아보거나, ', h('a', { href: '#/menus/new' }, '재료를 직접 넣어 만들어'), ' 주세요.')]));
   }
   findIn.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(search, 200); });
+  // 무엇을 쳐야 할지 몰라 멈추지 않게, 많이 파는 메뉴는 한 번에 눌러 시작한다
+  const quick = h('div', { class: 'chips', 'aria-label': '많이 파는 메뉴' },
+    ['김치찌개', '제육볶음', '된장찌개', '떡볶이', '돈까스', '비빔밥', '김밥', '짜장면'].map((name) =>
+      h('button', { class: 'chip qs-chip', type: 'button', disabled: !canWrite, onclick: (ev) => quickPick(name, ev.currentTarget) }, name)));
+  async function quickPick(name, btn) {
+    findIn.value = name;
+    const res = await busy(btn, () => api(`/api/recipe/search?q=${encodeURIComponent(name)}`)); // 실패는 busy가 알린다
+    if (!res) return;
+    const it = res.items.find((x) => x.name === name);
+    if (it) pick(it, btn); else search();
+  }
   findIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(timer); search(); } });
 
   async function pick(it, btn) {
@@ -44,6 +55,7 @@ export function render(box) {
     saveKey = `qs-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     lines = t.lines.map(lineRow);
     fill(findList);
+    quick.hidden = true;
     findIn.value = t.name;
     drawStep2();
     step2.hidden = false;
@@ -170,9 +182,10 @@ export function render(box) {
     h('div', { class: 'page-h' }, h('h1', null, '메뉴 하나 원가 내보기', h('span', { class: 'sub' }, '3분이면 돼요'))),
     h('section', { class: 'sheet' },
       h('div', { class: 'sheet-h' }, h('h2', null, '1. 어떤 메뉴를 파세요?')),
-      h('p', { class: 'small muted' }, '메뉴 이름을 넣으면 필요한 재료와 보통 1인분 양을 채워 드려요.'),
-      findIn, findList),
+      h('p', { class: 'small muted' }, '아래에서 고르거나 메뉴 이름을 치면 필요한 재료와 보통 1인분 양을 채워 드려요.'),
+      quick, findIn, findList),
     step2,
     h('p', { class: 'xs muted', style: 'margin:12px 4px' }, '다른 방법으로 시작하려면 ', h('a', { href: '#/' }, '홈'), '으로 돌아가세요.'));
-  setTimeout(() => findIn.focus(), 50);
+  // 휴대폰에서는 자판이 올라와 메뉴 버튼을 가리므로 데스크톱에서만 바로 입력칸에 커서를 둔다
+  if (!window.matchMedia('(pointer: coarse)').matches) setTimeout(() => findIn.focus(), 50);
 }

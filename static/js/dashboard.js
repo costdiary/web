@@ -97,12 +97,14 @@ function onboarding() {
       h('div', { class: 'row-main' }, h('span', { class: 'row-title' }, h('b', null, '메뉴 하나 원가 내보기')),
         h('div', { class: 'row-sub' }, '3분이면 돼요. 김치찌개, 제육볶음처럼 메뉴 이름으로 시작해요.')),
       h('span', { class: 'btn sm' }, '시작')),
+    // 소개 화면에서 약속한 '예시 가게로 둘러보기'는 접어 두지 않고 두 번째 길로 바로 보여 준다
+    h('ul', { class: 'rows', style: 'margin-top:12px' },
+      h('li', null, h('div', { class: 'row' },
+        h('div', { class: 'row-main' }, h('span', { class: 'row-title' }, '아직 감이 안 오면, 예시 식당 먼저 둘러보기'),
+          h('div', { class: 'row-sub' }, '가상의 한식당 메뉴 5개, 식자재 14개가 한 번에 들어가요. 마음에 안 들면 그냥 지우면 됩니다.')), seed))),
     h('details', { class: 'ob-more' },
       h('summary', { class: 'small' }, '다른 방법으로 시작하기'),
       h('ul', { class: 'rows', style: 'margin-top:8px' },
-        h('li', null, h('div', { class: 'row' },
-          h('div', { class: 'row-main' }, h('span', { class: 'row-title' }, '예시 식당으로 둘러보기'),
-            h('div', { class: 'row-sub' }, '가상의 한식당 메뉴 5개, 식자재 14개가 한 번에 들어가요. 마음에 안 들면 그냥 지우면 됩니다.')), seed)),
         ocrOn()
           ? other('#/invoice', '거래명세서 사진으로 시작', '사진에 찍힌 품목과 단가를 그대로 식자재로 등록해 드려요.', '올리기')
           : other('#/invoice', '영수증, 명세서 단가로 시작', '산 재료와 가격을 적으면 식자재로 등록해 드려요.', '넣기'),

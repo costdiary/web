@@ -1,5 +1,0 @@
-<!doctype html><meta charset="utf-8"><body>relay<script>
-(async()=>{const base=location.href.replace(/relay\.html.*$/,'');const names=['1-ingredients.png','2-menu.png','3-map.png'];const out=[];
-for(const n of names){const b=await fetch(base+n).then(r=>r.arrayBuffer());out.push({name:n,buf:b});}
-(window.opener||window.parent).postMessage({kind:'cd-shots',files:out},'*');document.body.textContent='sent '+out.length;})().catch(e=>document.body.textContent='err '+e);
-</script>

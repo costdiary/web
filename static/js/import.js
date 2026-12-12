@@ -19,7 +19,10 @@ export async function render(box) {
       h('h1', { style: 'font-size:1.125rem' }, '다른 앱·엑셀에서 가져오기')),
     stage);
 
-  const S = { file: null, parsed: null, si: 0, kind: 'ingredients', headerRow: 1, mapping: {}, onConflict: 'update' };
+  const S = { file: null, parsed: null, si: 0, kind: 'ingredients', headerRow: 1, mapping: {}, onConflict: 'update', paste: '', fillBasic: true };
+  // AI 비서에게 맡길 때 사장님이 복사해 보낼 한마디(/ai 안내와 같은 내용)
+  const AI_SAY = '원가다이어리(mycostdiary.com)에 내 식자재랑 메뉴 넣어줘. 방법은 https://mycostdiary.com/ai 에 있어. 그대로 따라 해.\n'
+    + '(여기에 산 식자재와 가격, 파는 메뉴와 판매가를 말로 적어 주세요. 예: 양파 15kg 18,000원, 제육볶음 9,000원)';
 
   /* ---------------- 1. 파일 고르기 ---------------- */
   function showStart() {
@@ -38,7 +41,37 @@ export async function render(box) {
       const f = e.dataTransfer?.files?.[0];
       if (f && canWrite) readFile(f);
     });
+    // 글로 붙여넣기: 엑셀에서 복사한 표(탭 구분)나 CSV, AI 비서가 /ai 양식대로 만든 '[식자재]', '[메뉴]' 글을 그대로 받습니다.
+    // 서버에는 '붙여넣기.txt' 파일로 보내 파일 올리기와 같은 길(칸 맞추기 → 미리보기 → 저장)을 탑니다.
+    const pasteBox = h('textarea', {
+      class: 'textarea imp-paste', id: 'imp-paste', rows: 7, spellcheck: 'false', disabled: !canWrite, 'aria-label': '글로 붙여넣기',
+      placeholder: '[식자재]\n식자재,규격 수량,규격 단위,구매가\n양파,15,kg,18000\n\n[메뉴]\n메뉴,판매가,재료,사용량,단위\n제육볶음,9000,양파,60,g\n김치찌개,9000,,,',
+    });
+    pasteBox.value = S.paste;
+    const readPaste = () => {
+      const text = pasteBox.value.trim();
+      if (!text) { toast('붙여넣을 글을 먼저 넣어 주세요.', 'err'); pasteBox.focus(); return; }
+      S.paste = pasteBox.value;
+      readFile(new File([text], '붙여넣기.txt', { type: 'text/plain' }));
+    };
+    const copySay = (btn) => {
+      const done = () => { btn.textContent = '복사했어요'; setTimeout(() => { btn.textContent = '말 복사하기'; }, 2000); };
+      if (navigator.clipboard) navigator.clipboard.writeText(AI_SAY).then(done, () => toast('복사하지 못했습니다. 글을 길게 눌러 복사해 주세요.', 'err'));
+    };
+    const sayBtn = h('button', { class: 'btn ghost sm', type: 'button', onclick: () => copySay(sayBtn) }, '말 복사하기');
     fill(stage,
+      h('section', { class: 'sheet', 'aria-labelledby': 'imp-paste-h' },
+        h('div', { class: 'sheet-h' }, h('h2', { id: 'imp-paste-h' }, '글로 붙여넣기'), h('span', { class: 'sub' }, '엑셀에서 복사한 표, AI 비서 양식')),
+        pasteBox,
+        h('div', { class: 'btn-row', style: 'margin-top:10px' },
+          h('button', { class: 'btn', type: 'button', id: 'imp-paste-read', disabled: !canWrite, onclick: readPaste }, '붙여넣은 글 읽기')),
+        h('p', { class: 'hint', style: 'margin-top:8px' }, "'[식자재]', '[메뉴]' 줄로 두 표를 한 번에 넣을 수 있어요. 메뉴에 재료를 안 적으면 기본 레시피 1인분으로 채워 보여 드려요.")),
+      h('section', { class: 'sheet' },
+        h('div', { class: 'sheet-h' }, h('h2', null, 'AI 비서에게 맡기기'), h('span', { class: 'sub' }, '피클, 메타 뮤즈, ChatGPT 등')),
+        h('p', { class: 'small' }, '쓰는 AI 비서에게 아래 말을 보내고, 산 식자재와 파는 메뉴를 말로 덧붙이세요. 비서가 이 화면에 붙여넣고 미리보기를 확인한 뒤 저장합니다.'),
+        h('p', { class: 'small imp-say' }, AI_SAY.split('\n')[0]),
+        h('div', { class: 'btn-row', style: 'margin-top:8px' }, sayBtn,
+          h('a', { class: 'btn ghost sm', href: '/ai', target: '_blank', rel: 'noopener' }, 'AI 비서용 안내 보기'))),
       h('section', { class: 'sheet' },
         zone,
         !canWrite ? h('p', { class: 'hint', style: 'margin-top:8px' }, '지금은 가져올 수 없습니다.') : null,
@@ -60,7 +93,7 @@ export async function render(box) {
   async function readFile(f, sheet = '', headerRow = 0) {
     if (f.size > MAX_BYTES) { toast('파일이 너무 큽니다(5MB 이하). 필요한 시트만 따로 저장해 올려 주세요.', 'err'); return; }
     fill(stage, h('section', { class: 'sheet' }, h('div', { class: 'reading', role: 'status' },
-      h('p', null, `'${f.name}' 파일을 읽는 중입니다.`), h('div', { class: 'progress' }))));
+      h('p', null, f.name === '붙여넣기.txt' ? '붙여넣은 글을 읽는 중입니다.' : `'${f.name}' 파일을 읽는 중입니다.`), h('div', { class: 'progress' }))));
     try {
       const form = new FormData();
       form.append('file', f);
@@ -79,8 +112,8 @@ export async function render(box) {
       showMap();
     } catch (e) {
       fill(stage, h('section', { class: 'sheet' }, emptyBlock({
-        title: '파일을 읽지 못했습니다', text: errMsg(e),
-        actions: [h('button', { class: 'btn', type: 'button', onclick: showStart }, '다른 파일 고르기')],
+        title: f.name === '붙여넣기.txt' ? '붙여넣은 글을 읽지 못했습니다' : '파일을 읽지 못했습니다', text: errMsg(e),
+        actions: [h('button', { class: 'btn', type: 'button', onclick: showStart }, f.name === '붙여넣기.txt' ? '다시 붙여넣기' : '다른 파일 고르기')],
       })));
     }
   }
@@ -146,8 +179,8 @@ export async function render(box) {
 
     fill(stage,
       h('section', { class: 'sheet' },
-        h('div', { class: 'sheet-h' }, h('h2', null, S.parsed.filename || '올린 파일'),
-          h('button', { class: 'link-btn', type: 'button', onclick: showStart }, '다른 파일 고르기')),
+        h('div', { class: 'sheet-h' }, h('h2', null, S.parsed.filename === '붙여넣기.txt' ? '붙여넣은 글' : (S.parsed.filename || '올린 파일')),
+          h('button', { class: 'link-btn', type: 'button', onclick: showStart }, S.parsed.filename === '붙여넣기.txt' ? '다시 붙여넣기' : '다른 파일 고르기')),
         sheetChips,
         h('p', { class: 'small muted', style: 'margin-top:6px' }, `시트 '${sh.name}' · ${sh.row_count}줄${sh.truncated ? ' (앞의 3,000줄만 읽습니다)' : ''}`)),
       h('section', { class: 'sheet' },
@@ -179,6 +212,7 @@ export async function render(box) {
     form.append('kind', S.kind);
     form.append('mapping', JSON.stringify(S.mapping));
     form.append('header_row', String(S.headerRow));
+    form.append('fill_basic', S.fillBasic ? 'true' : 'false');
     const res = await api('/api/import/preview', { method: 'POST', form });
     showPreview(res);
   }
@@ -271,7 +305,8 @@ export async function render(box) {
       const li = h('li', { class: `imp-rec${r._on ? '' : ' off'}` }, chk,
         h('div', { class: 'imp-main' },
           h('div', null, h('b', null, r.name || '(이름 없음)'), h('span', { class: `tag ${tagCls}`.trim() }, tagText),
-            r.ok && r.action === 'update' ? h('span', { class: 'xs muted' }, ' 같은 이름의 메뉴가 있습니다') : null, h('span', { class: 'xs muted imp-row' }, ` ${r.row}행`)),
+            r.ok && r.action === 'update' ? h('span', { class: 'xs muted' }, ' 같은 이름의 메뉴가 있습니다') : null,
+            r.filled_from ? h('span', { class: 'tag' }, `${r.filled_from}로 채움`) : null, h('span', { class: 'xs muted imp-row' }, ` ${r.row}행`)),
           money ? h('div', { class: 'small' }, money) : null,
           r.error ? h('div', { class: 'imp-err' }, r.error) : null,
           ...(r.warn || []).map((w) => h('div', { class: 'imp-warn' }, w)),
@@ -308,6 +343,12 @@ export async function render(box) {
       h('section', { class: 'sheet' },
         h('div', { class: 'sheet-h' }, h('h2', null, '가져오는 방법')),
         policy,
+        isIng ? null : (() => {
+          const cb = h('input', { type: 'checkbox', checked: S.fillBasic });
+          cb.addEventListener('change', () => { S.fillBasic = cb.checked; busy(submit, runPreview); });
+          return h('label', { class: 'check', style: 'margin-top:10px;display:flex;gap:8px;align-items:flex-start' }, cb,
+            h('div', null, h('b', null, '재료를 안 적은 새 메뉴는 기본 레시피 1인분으로 채우기'), h('div', { class: 'xs muted' }, '끄면 메뉴 이름과 판매가만 가져옵니다.')));
+        })(),
         h('p', { class: 'hint', style: 'margin-top:8px' }, '한 번에 저장하며, 읽지 못한 줄은 건너뜁니다. 가져온 뒤에도 식자재·메뉴 화면에서 고칠 수 있습니다.')),
       h('div', { class: 'btn-row', style: 'margin-top:16px' }, submit,
         h('button', { class: 'btn ghost', type: 'button', onclick: showMap }, '칸 다시 맞추기')));

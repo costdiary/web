@@ -98,7 +98,7 @@ class StaticGZip:
 
     async def __call__(self, scope, receive, send):
         path = scope.get("path", "") if scope["type"] == "http" else ""
-        if path == "/" or path.startswith(("/static/", "/guide")) or path in ("/about", "/llms.txt", "/sitemap.xml"):
+        if path == "/" or path.startswith(("/static/", "/guide")) or path in ("/about", "/ai", "/llms.txt", "/sitemap.xml"):
             await self.gz(scope, receive, send)
         else:
             await self.app(scope, receive, send)
@@ -227,7 +227,7 @@ GUIDES = {
     "receipt-management": "2026-12-06",
 }
 # 안내 글 목록(/guide)과 원가다이어리 소개(/about). 사이트맵에 함께 싣는다.
-PAGES = {"guide": ("guide/index.html", "2026-12-07"), "about": ("about.html", "2026-12-06")}
+PAGES = {"guide": ("guide/index.html", "2026-12-07"), "about": ("about.html", "2026-12-06"), "ai": ("ai.html", "2026-12-12")}
 HOME_UPDATED = "2026-12-07"
 
 
@@ -260,6 +260,14 @@ def sitemap():
 def guide_index(request: Request):
     visits.record(request)
     return FileResponse(STATIC_DIR / PAGES["guide"][0], headers={"Cache-Control": "public, max-age=600"})
+
+
+# 사장님이 맡긴 AI 비서(피클, 메타 뮤즈 같은 브라우저 에이전트)가 식자재와 메뉴를 대신 넣는 방법. 로그인 화면 안의 일은
+# 사장님 계정으로 하고, 이 페이지는 순서와 붙여넣기 양식만 알려 준다(새 API 를 열지 않음).
+@app.get("/ai", include_in_schema=False)
+def ai_guide(request: Request):
+    visits.record(request)
+    return FileResponse(STATIC_DIR / PAGES["ai"][0], headers={"Cache-Control": "public, max-age=600"})
 
 
 @app.get("/about", include_in_schema=False)

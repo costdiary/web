@@ -75,3 +75,8 @@ header nav a { font-weight: 500; color: var(--link); text-decoration: underline;
 .guide-list { padding-left: 20px; }
 .guide-list li { margin: 14px 0; }
 table.wrap td, table.wrap th { white-space: normal; }
+
+/* /ai 안내: AI 비서에게 그대로 붙여넣을 글과 양식 */
+pre.ai-say, pre.ai-form { white-space: pre-wrap; word-break: keep-all; overflow-x: auto; background: rgba(120, 90, 40, .07); border: 1px solid rgba(120, 90, 40, .2); border-radius: 10px; padding: 12px 14px; font: 0.95rem/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+pre.ai-say { font-family: inherit; }
+code { background: rgba(120, 90, 40, .08); border-radius: 4px; padding: 0 4px; }

@@ -73,8 +73,12 @@ def _decode(data: bytes) -> str:
     raise ImportFileError("글자를 읽지 못했습니다. 엑셀에서 'CSV UTF-8' 또는 .xlsx 로 저장해 올려 주세요.")
 
 
-def _read_csv(data: bytes) -> list[dict]:
-    text = _decode(data)
+# 붙여넣은 글에서 '[식자재]', '[메뉴]'처럼 대괄호 한 줄이 나오면 거기서부터 다른 표(시트)로 나눕니다.
+# AI 비서가 식자재와 메뉴를 한 번에 붙여넣을 수 있게 하려는 것(/ai 안내 참고). 뒤에 붙은 쉼표·탭은 무시합니다.
+_SECTION = re.compile(r"^\s*\[\s*([^\[\]\n]{1,20}?)\s*\][\s,;|\t]*$")
+
+
+def _csv_rows(text: str) -> list[list]:
     first = next((ln for ln in text.splitlines() if ln.strip()), "")
     delim = max([",", "\t", ";", "|"], key=first.count)
     rows = []
@@ -85,7 +89,33 @@ def _read_csv(data: bytes) -> list[dict]:
             rows.append([_cell(c) for c in r])
     except csv.Error as e:
         raise ImportFileError("CSV 파일을 읽지 못했습니다. 엑셀에서 'CSV UTF-8' 로 다시 저장해 보세요.") from e
-    return [{"name": "CSV", "rows": _trim(rows)}]
+    return _trim(rows)
+
+
+def split_sections(text: str) -> list[tuple[str, str]]:
+    """'[이름]' 줄로 나뉜 글 -> [(이름, 내용)]. 나누는 줄이 없으면 [("CSV", 글 전체)]."""
+    parts: list[tuple[str, list[str]]] = []
+    for ln in text.splitlines():
+        m = _SECTION.match(ln)
+        if m:
+            parts.append((m.group(1), []))
+        elif parts:
+            parts[-1][1].append(ln)
+        elif ln.strip():
+            parts.append(("CSV", [ln]))
+    if not any(name != "CSV" for name, _ in parts):
+        return [("CSV", text)]
+    seen: dict[str, int] = {}
+    out = []
+    for name, lines in parts[:MAX_SHEETS]:
+        seen[name] = seen.get(name, 0) + 1
+        out.append((name if seen[name] == 1 else f"{name} {seen[name]}", "\n".join(lines)))
+    return out
+
+
+def _read_csv(data: bytes) -> list[dict]:
+    text = _decode(data)
+    return [{"name": name, "rows": _csv_rows(body)} for name, body in split_sections(text)]
 
 
 def _read_xlsx(data: bytes) -> list[dict]:
@@ -564,10 +594,35 @@ def ingredient_stats(recs: list[dict]) -> dict:
 
 # ---------------------------------------------------------------- 메뉴·레시피 표
 
+def menu_line(row_no: int, ing_name: str, qty, unit, ings: list, aliases: dict[str, int], cache: dict) -> dict:
+    """메뉴 재료 한 줄을 미리보기 모양으로 만들고, 이름이 같은 내 식자재가 있으면 연결합니다."""
+    line = {"row": row_no, "name": ing_name, "qty": qty, "unit": unit, "kind": None, "ingredient_id": None, "match": None, "suggest": None,
+            "new": True, "error": ""}
+    if not qty or qty <= 0:
+        line["error"] = "사용량을 알 수 없습니다."
+    elif qty > 1_000_000:
+        line["error"] = "사용량이 너무 큽니다."
+    elif unit is None:
+        line["error"] = "사용 단위를 알 수 없습니다."
+    else:
+        line["kind"] = units.to_base(qty, unit)[0]
+        key = services.norm_name(ing_name) or ing_name
+        if key not in cache:
+            cache[key] = services.best_match(ing_name, ings, aliases)
+        m = cache[key]
+        ing = next((r for r in ings if r["id"] == m[0]), None) if m else None
+        if ing is not None and ing["unit_kind"] == line["kind"]:
+            cand = {"id": ing["id"], "name": ing["name"], "score": m[1]}
+            if m[1] >= AUTO_LINK_SCORE:
+                line.update(ingredient_id=ing["id"], match=cand, new=False)
+            else:
+                line["suggest"] = cand
+    return line
+
+
 def menu_records(body: list[list], mapping: dict, first_row_no: int, ings: list, aliases: dict[str, int],
                  existing_menus: dict[str, int], hints: dict | None = None) -> list[dict]:
     hints = hints or {}
-    by_id = {r["id"]: r for r in ings}
     groups: dict[str, dict] = {}
     order: list[str] = []
     current: str | None = None
@@ -601,28 +656,7 @@ def menu_records(body: list[list], mapping: dict, first_row_no: int, ings: list,
             continue
         qty, qunit = _qty_cell(_get(row, mapping, "qty"))
         unit = _unit_of(_get(row, mapping, "unit")) or qunit or (hints.get("qty") or (None, None))[1]
-        line = {"row": row_no, "name": ing_name, "qty": qty, "unit": unit, "kind": None, "ingredient_id": None, "match": None, "suggest": None,
-                "new": True, "error": ""}
-        if not qty or qty <= 0:
-            line["error"] = "사용량을 알 수 없습니다."
-        elif qty > 1_000_000:
-            line["error"] = "사용량이 너무 큽니다."
-        elif unit is None:
-            line["error"] = "사용 단위를 알 수 없습니다."
-        else:
-            line["kind"] = units.to_base(qty, unit)[0]
-            key = services.norm_name(ing_name) or ing_name
-            if key not in cache:
-                cache[key] = services.best_match(ing_name, ings, aliases)
-            m = cache[key]
-            ing = by_id.get(m[0]) if m else None
-            if ing is not None and ing["unit_kind"] == line["kind"]:
-                cand = {"id": ing["id"], "name": ing["name"], "score": m[1]}
-                if m[1] >= AUTO_LINK_SCORE:
-                    line.update(ingredient_id=ing["id"], match=cand, new=False)
-                else:
-                    line["suggest"] = cand
-        g["lines"].append(line)
+        g["lines"].append(menu_line(row_no, ing_name, qty, unit, ings, aliases, cache))
     out = []
     for name in order:
         g = groups[name]

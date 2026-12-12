@@ -35,7 +35,7 @@
     {"@type":"Question","name":"수율은 원가에 어떻게 반영하나요?","acceptedAnswer":{"@type":"Answer","text":"실제 사용 단가 = 산 단가 ÷ 수율 입니다. kg당 9,000원인 고기를 다듬어 90%만 쓴다면 실제 단가는 kg당 10,000원으로 계산합니다."}}]}
   ]}
   </script>
-  <link rel="stylesheet" href="/static/guide/guide.css?v=4">
+  <link rel="stylesheet" href="/static/guide/guide.css?v=6">
 </head>
 <body>
   <header><a href="/">원가다이어리</a><nav><a href="/guide">안내 글</a><a href="/guide/cost-calculator">원가계산기</a></nav></header>
@@ -44,6 +44,10 @@
       <h1>식당 메뉴 원가율 계산하는 법</h1>
       <p class="meta">원가다이어리 · <time datetime="2026-11-28">2026-11-28 업데이트</time></p>
       <p class="answer"><b>한 줄 답</b> 메뉴 원가율(%) = 한 그릇 재료비 ÷ 판매가 × 100입니다. 재료비 3,680원, 판매가 9,000원이면 약 40.9%입니다. 목표 원가율에 맞춘 판매가는 재료비 ÷ 목표 원가율이라, 목표 35%면 약 10,500원을 받아야 합니다.</p>
+      <nav class="try" aria-label="바로 해 보기">
+        <a href="/guide/cost-calculator" data-jx="guide_try"><b>가입 없이 계산해 보기</b><span>재료 가격과 쓰는 양을 넣으면 원가율과 남는 돈이 나와요.</span></a>
+        <a href="/ai" data-jx="guide_ai"><b>AI 비서에게 맡기기</b><span>AI 비서를 쓰고 있다면 식자재와 메뉴 입력을 맡길 수 있어요.</span></a>
+      </nav>
       <p class="lead">메뉴 원가율은 판매가 중에 재료비가 차지하는 비율입니다. 공식은 간단하지만, 수율과 소스·반찬까지 빠짐없이 넣어야 실제 숫자에 가까워집니다. 제육볶음 1인분을 예로 처음부터 계산해 봅니다.</p>
 
       <h2>1. 원가율 공식</h2>
@@ -102,6 +106,7 @@
       <h2 style="margin-top:0">이 계산을 자동으로</h2>
       <p>원가다이어리는 거래명세서나 영수증의 단가를 넣으면 수율, 프렙 소스, 부가세 기준까지 반영해 메뉴별 원가율과 권장 판매가, 배달 한 건에 남는 돈을 계산해 주는 무료 웹앱입니다. 단가가 바뀌면 영향받는 메뉴를 모두 다시 계산합니다.</p>
       <a class="btn" href="/">원가다이어리 시작하기</a>
+      <p class="note">직접 입력할 시간이 없다면 <a href="/ai" data-jx="guide_ai">AI 비서에게 입력을 맡기는 방법</a>도 있습니다.</p>
     </section>
 
     <nav class="related" aria-label="다른 안내 글">
@@ -117,6 +122,6 @@
     </nav>
   </main>
   <footer>© 원가다이어리 · <a href="/about">원가다이어리 소개</a> · <a href="/guide">안내 글 전체</a></footer>
-  <script type="module" src="/static/js/guide-ga.js"></script>
+  <script type="module" src="/static/js/guide-ga.js?v=2"></script>
 </body>
 </html>

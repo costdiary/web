@@ -122,14 +122,24 @@ export async function render(box) {
 
   const ready = items.filter((x) => !x.missing.length);
   const almost = items.filter((x) => x.missing.length);
+  // 목록 길이 제한과 상관없이 실제로 찾은 수(옛 서버 응답이면 목록 수)
+  const readyN = sum.ready_total ?? ready.length;
+  const almostN = sum.almost_total ?? almost.length;
+  const num = (n) => h('b', { class: 'n' }, String(n));
+  const hidden = readyN + almostN - items.length;
   const lead = h('section', { class: 'id-lead' },
     h('div', { class: 'id-lead-ic', 'aria-hidden': 'true' }, icon('spark', 26)),
     h('div', null,
       h('p', { class: 'id-lead-t' },
-        ready.length ? ['새로 살 재료 없이 만들 수 있는 메뉴 ', h('b', { class: 'n' }, String(ready.length)), '개'] : null,
-        ready.length && almost.length ? ', ' : null,
-        almost.length ? ['1~2개만 더 사면 되는 메뉴 ', h('b', { class: 'n' }, String(almost.length)), '개'] : null,
-        '를 찾았어요. 많이 팔리는 메뉴부터 보여 드려요.'),
+        readyN
+          ? ['지금 있는 재료로 새로 만들 수 있는 메뉴 ', num(readyN), '개']
+          : '지금 있는 재료만으로 바로 만들 수 있는 새 메뉴는 아직 없어요.'),
+      almostN
+        ? h('p', { class: 'id-lead-s' }, '재료 1~2개만 더 사면 ', num(almostN), readyN ? '개를 더 만들 수 있어요.' : '개를 만들 수 있어요.')
+        : null,
+      h('p', { class: 'xs muted' }, hidden > 0
+        ? `잘 맞고 많이 팔리는 메뉴부터 ${items.length}개를 보여 드려요.`
+        : '잘 맞고 많이 팔리는 메뉴부터 보여 드려요.'),
       h('p', { class: 'xs muted' }, `식자재 ${sum.ingredient_count}개와 메뉴 ${sum.menu_count}개의 레시피를 추천 레시피 ${sum.checked}개와 맞춰 봤어요. 재료비·판매가는 보통 1인분 어림값이에요.`),
       h('p', { class: 'xs muted id-legend' }, h('i', { class: 'id-core-dot' }), ' 표시는 ', h('a', { href: '#/menus/map' }, '핵심 식자재'), '예요. 핵심 식자재를 더 쓰는 메뉴는 한 번에 많이 사서 단가를 낮추기 좋아요.')));
 
@@ -147,9 +157,9 @@ export async function render(box) {
     more.replaceChildren(...(left > 0
       ? [h('button', { class: 'btn ghost', type: 'button', onclick: () => { shown += STEP; paint(); } }, `더보기 (${Math.min(STEP, left)}개)`)]
       : []));
-    chips.replaceChildren(...[['all', '전체'], ['ready', '바로 만들 수 있어요'], ['almost', '조금만 더 사면']]
-      .filter(([k]) => k === 'all' || (k === 'ready' ? ready.length : almost.length))
-      .map(([k, label]) => h('button', { class: 'chip', type: 'button', 'aria-pressed': String(filter === k), onclick: () => { filter = k; shown = STEP; paint(); } }, label)));
+    chips.replaceChildren(...[['all', '전체', items.length], ['ready', '바로 만들 수 있어요', ready.length], ['almost', '조금만 더 사면', almost.length]]
+      .filter(([k, , n]) => k === 'all' || n)
+      .map(([k, label, n]) => h('button', { class: 'chip', type: 'button', 'aria-pressed': String(filter === k), onclick: () => { filter = k; shown = STEP; paint(); } }, label, ' ', h('span', { class: 'chip-n' }, String(n)))));
   };
   paint();
   box.append(lead, chips, list, more,

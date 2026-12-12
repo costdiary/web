@@ -2417,7 +2417,10 @@ html[data-text="xl"] { font-size: 125%; }
 }
 .id-lead-ic { flex: none; width: 46px; height: 46px; display: grid; place-items: center; border-radius: 14px; background: var(--hl); color: var(--hl-ink); }
 .id-lead-t { font-family: var(--font-head); font-size: 1.0625rem; font-weight: 700; line-height: 1.45; margin-bottom: 4px; }
-.id-lead-t b { font-size: 1.25rem; color: var(--blue); }
+.id-lead-t b { font-size: 1.5rem; color: var(--blue); font-variant-numeric: tabular-nums; }
+.id-lead-s { font-size: .9375rem; font-weight: 600; margin-bottom: 6px; }
+.id-lead-s b { font-size: 1.125rem; color: var(--blue); font-variant-numeric: tabular-nums; }
+.chip .chip-n { font-variant-numeric: tabular-nums; opacity: .7; }
 .id-grid { display: grid; gap: 14px; margin-top: 10px; }
 @media (min-width: 760px) { .id-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .id-more { display: flex; justify-content: center; margin-top: 16px; }

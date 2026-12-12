@@ -2576,3 +2576,6 @@ a.id-term-name:hover { text-decoration: underline; }
 .ob-find-row .input { min-height: 52px; font-size: 1rem; }
 .ob-find-row .btn { min-height: 52px; }
 .qs-quick { margin: 4px 0 12px; }
+/* 가져오기: 글로 붙여넣기, AI 비서에게 보낼 말 */
+.imp-paste { width: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .9rem; }
+.imp-say { margin-top: 8px; padding: 10px 12px; border-radius: 10px; background: var(--sheet-2); border: 1px solid var(--rule); word-break: keep-all; }

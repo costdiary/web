@@ -132,6 +132,7 @@ def preview(
     kind: str = Form(...),
     mapping: str = Form("{}"),
     header_row: int = Form(0),
+    fill_basic: bool = Form(True),
     user: dict = Depends(writable_user),
     db=Depends(get_db),
 ):
@@ -157,12 +158,47 @@ def preview(
     else:
         ings = db.execute("SELECT id, name, unit_kind FROM ingredients WHERE user_id = ?", (uid,)).fetchall()
         menus = {r["name"]: r["id"] for r in db.execute("SELECT MIN(id) AS id, name FROM menus WHERE user_id = ? GROUP BY name", (uid,))}
-        recs = importer.menu_records(body, m, first_row_no, ings, services.load_aliases(db, uid), menus, hints)
+        aliases = services.load_aliases(db, uid)
+        recs = importer.menu_records(body, m, first_row_no, ings, aliases, menus, hints)
+        if fill_basic:
+            _fill_from_basic(db, uid, recs, ings, aliases)
         stats = importer.menu_stats(recs)
     return {
         "kind": kind, "sheet": sh["name"], "header_row": hr + 1, "records": recs, "stats": stats,
         "truncated": len(body) > importer.MAX_ROWS,
     }
+
+
+MAX_FILLS = 80  # 한 번에 기본 레시피로 채워 줄 메뉴 수(검색 비용 한도)
+
+
+def _fill_from_basic(db, uid: int, recs: list[dict], ings: list, aliases: dict) -> None:
+    """재료 없이 이름(과 가격)만 적은 새 메뉴는 '메뉴 이름으로 찾기'와 같은 곳(기본 레시피, 다른 사장님들 메뉴, 공공 레시피)에서
+    이름이 맞는 1인분 재료를 채워 미리보기에 보여 줍니다. 사장님(또는 사장님이 맡긴 AI 비서)이 "김치찌개 9천원"만 말해도
+    원가가 바로 나오게 하려는 것. 저장은 미리보기에서 확인한 뒤에만 됩니다."""
+    from .routes_recipe import STRONG, _score, menu_template, search_menus  # 순환 import 를 피하려고 여기서 불러옵니다.
+    from . import refdata
+
+    cache: dict = {}
+    n = 0
+    for g in recs:
+        if n >= MAX_FILLS:
+            break
+        if g["lines"] or not g["ok"] or g["action"] != "create":
+            continue
+        n += 1
+        key = refdata.name_key(g["name"])
+        hit = next((it for it in search_menus(g["name"], limit=3, db=db, uid=uid)
+                    if not it["id"].startswith("m") and _score(key, refdata.name_key(it["name"])) >= STRONG), None)
+        t = menu_template(hit["id"], db, uid) if hit else None
+        if not t or not t["lines"]:
+            continue
+        g["lines"] = [importer.menu_line(g["row"], ln["name"], ln["qty"], ln["unit"], ings, aliases, cache)
+                      for ln in t["lines"][:importer.MAX_MENU_LINES]]
+        g["lines"] = [ln for ln in g["lines"] if not ln["error"]]
+        g["filled_from"] = t.get("source") or "기본 레시피"
+        g["warn"] = [w for w in g["warn"] if not w.startswith("재료가 없습니다")]
+        g["warn"].append(f"재료를 적지 않아 {g['filled_from']}({t['name']}) 1인분으로 채웠습니다. 양은 가게에 맞게 고쳐 주세요.")
 
 
 # ------------------------------------------------------------------ 저장

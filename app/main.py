@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Red
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
-from . import __version__, affiliate, config, market, security, routes_account, routes_channels, routes_data, routes_import, routes_breakeven, routes_recipe, routes_sales, routes_area, routes_labor, routes_market, routes_payments, routes_ws, routes_preps, routes_orders, routes_donations, routes_identity, routes_admin, routes_notifications, routes_menu_map, visits, journey, activity, auth, indexnow
+from . import __version__, affiliate, config, market, security, routes_account, routes_channels, routes_data, routes_import, routes_breakeven, routes_recipe, routes_sales, routes_area, routes_labor, routes_market, routes_payments, routes_ws, routes_preps, routes_orders, routes_donations, routes_identity, routes_admin, routes_notifications, routes_menu_map, routes_agent, visits, journey, activity, auth, indexnow
 from .config import ROOT, load_env_file
 from .db import connect, init_db, transaction
 
@@ -183,6 +183,7 @@ app.include_router(routes_identity.router)
 app.include_router(routes_admin.router)
 app.include_router(routes_notifications.router)
 app.include_router(routes_menu_map.router)
+app.include_router(routes_agent.router)
 
 
 @app.exception_handler(Exception)

@@ -2582,3 +2582,16 @@ a.id-term-name:hover { text-decoration: underline; }
 /* 가져오기: 글로 붙여넣기, AI 비서에게 보낼 말 */
 .imp-paste { width: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .9rem; }
 .imp-say { margin-top: 8px; padding: 10px 12px; border-radius: 10px; background: var(--sheet-2); border: 1px solid var(--rule); word-break: keep-all; }
+
+/* 설정 > AI 비서 연결(연결 키) */
+.ak-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ak-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--rule); border-radius: var(--r); background: var(--sheet); }
+.ak-main { flex: 1; min-width: 0; }
+.ak-main b { margin-right: 8px; }
+.ak-scope { display: inline-block; font-size: 0.75rem; padding: 1px 8px; border-radius: 999px; background: var(--sheet-2); color: var(--ink-2); vertical-align: 1px; }
+.ak-scope.rw { background: var(--blue-soft); color: var(--blue-2); }
+.ak-copy { display: flex; gap: 8px; }
+.ak-copy .input { flex: 1; min-width: 0; }
+.input.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.8125rem; }
+.ak-warn { margin-bottom: 14px; padding: 10px 12px; border-radius: var(--r); background: var(--blue-soft); color: var(--blue-2); font-weight: 600; font-size: 0.9375rem; }
+.ak-say { white-space: pre-wrap; margin: 0; padding: 10px 12px; border-radius: var(--r); background: var(--sheet-2); border: 1px solid var(--rule); font: inherit; font-size: 0.875rem; line-height: 1.6; }

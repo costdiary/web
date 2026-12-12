@@ -489,6 +489,94 @@ function faqList() {
   return h('div', { class: 'lp-faq' }, items, more);
 }
 
+/* ─── AI 비서 사용 예시 ───
+   두 가지 모양: 'shots'(실제 앱 화면 스샷 3장)와 'info'(인포그래픽). 기본은 shots, 주소에 ?ex=b 를 붙이면 info.
+   화면과 숫자는 예시 가게('맛있는 한식당')에 아래 말 그대로 넣어 본 결과(식자재 17개, 기본 레시피로 채운 메뉴 3개).
+   스샷 다시 찍기: 빈 데이터로 서버를 띄우고 #/import 글로 붙여넣기에 같은 양식을 넣어 찍는다(static/landing/ai*.webp). */
+const AI_SAY = '원가다이어리에 내 식자재랑 메뉴 넣어줘. 방법은 mycostdiary.com/ai 에 있어. 앞다리살 2kg 2만 원, 양파 15kg 18,000원에 샀고, 제육볶음 9,500원, 김치찌개 9,000원, 된장찌개 8,000원에 팔아.';
+const AI_MENUS = [['김치찌개', 35.8, 3226], ['제육볶음', 30.5, 2896], ['된장찌개', 27.0, 2160]];
+const AI_SHOTS = [
+  ['ai1-paste', 'AI 비서가 가져오기 화면에 붙여넣어요', '산 식자재와 파는 메뉴를 양식대로 한 번에 붙여넣고 읽어요.'],
+  ['ai2-preview', '레시피를 몰라도 1인분이 채워져요', '재료를 안 적은 메뉴는 기본 레시피로 채우고, 저장 전에 미리 보여 줘요.'],
+  ['ai3-menus', '바로 메뉴별 원가율이 나와요', '양은 나중에 가게에 맞게 고치면 원가율이 다시 계산돼요.'],
+];
+
+function aiBubble() {
+  return h('div', { class: 'lp-ai-say rv' },
+    h('span', { class: 'lp-ai-who' }, icon('chat', 16), '사장님이 AI 비서에게'),
+    h('p', { class: 'lp-ai-bubble' }, AI_SAY));
+}
+
+function aiExampleShots() {
+  return h('div', { class: 'lp-ai is-shots' },
+    aiBubble(),
+    h('ol', { class: 'lp-ai-shots', tabindex: '0', 'aria-label': '실제 화면 3장, 옆으로 넘겨 보기' },
+      AI_SHOTS.map(([img, t, d], i) => h('li', { class: 'rv', style: { '--d': `${i * 90}ms` } },
+        h('div', { class: 'lp-ai-phone' },
+          h('img', { src: `/static/landing/${img}.webp?v=1`, alt: t, width: 390, height: 780, loading: 'lazy', decoding: 'async' })),
+        h('div', { class: 'lp-ai-cap' },
+          h('span', { class: 'lp-ai-no' }, String(i + 1)),
+          h('div', null, h('h3', null, t), h('p', null, d)))))),
+    aiFoot());
+}
+
+function aiFoot() {
+  return h('p', { class: 'lp-ai-foot rv' },
+    h('span', null, '예시 가게에 위 말 그대로 넣어 본 화면이에요. 저장하기 전에는 아무것도 바뀌지 않아요.'),
+    h('a', { class: 'lp-link', href: '/ai', onclick: () => jx('ai_guide') }, 'AI 비서용 안내 보기', icon('chevron', 14)));
+}
+
+function aiExampleInfo() {
+  const flow = [
+    ['chat', '사장님', '한마디 보내기'],
+    ['copy', 'AI 비서', '양식대로 붙여넣기'],
+    ['check', '원가다이어리', '미리 보고 저장'],
+    ['trend', '결과', '메뉴별 원가율'],
+  ];
+  const stat = (v, unit, k) => h('div', { class: 'lp-aig-stat' }, h('b', { class: 'lp-num' }, v, h('small', null, unit)), h('span', null, k));
+  return h('div', { class: 'lp-ai is-info' },
+    h('div', { class: 'lp-aig' },
+      /* 1. 대화 */
+      h('article', { class: 'lp-aig-card is-chat rv' },
+        h('span', { class: 'lp-aig-tag' }, '1. 사장님이 하는 일'),
+        h('div', { class: 'lp-aig-msgs' },
+          h('p', { class: 'lp-aig-msg is-me' }, AI_SAY),
+          h('p', { class: 'lp-aig-msg is-ai' }, '넣었어요. 식자재 17개, 메뉴 3개예요. 메뉴 레시피는 기본 1인분으로 채웠으니 양만 확인해 주세요.')),
+        h('p', { class: 'lp-aig-note' }, '피클, 메타 뮤즈, ChatGPT처럼 화면을 다루는 AI 비서면 돼요.')),
+      /* 2. 흐름 */
+      h('article', { class: 'lp-aig-card is-flow rv', style: { '--d': '80ms' } },
+        h('span', { class: 'lp-aig-tag' }, '2. 그다음은 알아서'),
+        h('ol', { class: 'lp-aig-flow' },
+          flow.map(([ic, who, what], i) => h('li', { style: { '--i': i } },
+            h('span', { class: 'lp-aig-dot' }, icon(ic, 20)),
+            h('span', { class: 'lp-aig-who' }, who),
+            h('b', null, what))))),
+      /* 3. 숫자 */
+      h('article', { class: 'lp-aig-card is-stats rv', style: { '--d': '120ms' } },
+        h('span', { class: 'lp-aig-tag' }, '3. 한 번에 들어간 것'),
+        h('div', { class: 'lp-aig-stats' },
+          stat('17', '개', '식자재와 단가'),
+          stat('3', '개', '메뉴와 판매가'),
+          stat('29', '줄', '기본 레시피로 채운 재료'),
+          stat('1', '번', '사장님이 보낸 말'))),
+      /* 4. 원가율 */
+      h('article', { class: 'lp-aig-card is-bars rv', style: { '--d': '160ms' } },
+        h('span', { class: 'lp-aig-tag' }, '4. 바로 나온 원가율'),
+        h('ul', { class: 'lp-aig-bars', style: { '--target': `${TARGET / 50 * 100}%` } },
+          AI_MENUS.map(([name, r, cost]) => {
+            const st = statusOf(r);
+            return h('li', { class: `is-${st}` },
+              h('span', { class: 'lp-aig-bn' }, name),
+              h('span', { class: 'lp-aig-track' }, h('i', { style: { '--w': `${Math.min(100, r / 50 * 100)}%` } })),
+              h('b', { class: 'lp-num' }, `${n1(r)}%`),
+              h('span', { class: 'lp-aig-bc' }, `재료비 ${won(cost)} · ${STATUS_LABEL[st]}`));
+          })),
+        h('p', { class: 'lp-aig-note' }, `세로선은 목표 원가율 ${TARGET}%예요. 넘는 메뉴는 맞는 판매가도 같이 보여 드려요.`))),
+    aiFoot());
+}
+
+const AI_INFO = () => new URLSearchParams(location.search).get('ex') === 'b';
+
 /* 로고: 밝은 화면용(짙은 갈색 글씨)과 어두운 화면용(크림색 글씨)을 함께 두고 CSS로 하나만 보인다 */
 function logo() {
   return [
@@ -538,6 +626,7 @@ export function renderLanding(root, onAuth) {
       h('nav', { class: 'lp-nav', 'aria-label': '소개 페이지' },
         h('a', { href: '#lp-tour', onclick: jump('lp-tour') }, '실제 화면'),
         h('a', { href: '#lp-features', onclick: jump('lp-features') }, '계산해 보기'),
+        h('a', { href: '#lp-ai', onclick: jump('lp-ai') }, 'AI로 넣기'),
         h('a', { href: '#lp-start', onclick: jump('lp-start') }, '시작 방법'),
         h('a', { href: '#lp-price', onclick: jump('lp-price') }, '가격'),
         h('a', { href: '#lp-faq', onclick: jump('lp-faq') }, '자주 묻는 질문'),
@@ -574,6 +663,17 @@ export function renderLanding(root, onAuth) {
             h('h2', { id: 'lp-feat-t' }, '가입 없이 바로 계산해 보세요'),
             h('p', null, '판매가, 배달비, 쿠폰을 바꾸면 한 그릇에 남는 돈이 바로 바뀌어요. 앱과 같은 계산식이에요.')),
           h('div', { class: 'rv' }, show))),
+
+      /* AI 비서 사용 예시 */
+      h('section', { class: 'lp-sec', id: 'lp-ai', 'aria-labelledby': 'lp-ai-t', 'data-jx': 'ai' },
+        h('div', { class: 'lp-wrap' },
+          h('div', { class: 'lp-sec-h rv' },
+            h('p', { class: 'lp-eyebrow' }, '사용 예시'),
+            h('h2', { id: 'lp-ai-t' }, 'AI 비서에게 한마디면', h('br'), '식자재와 메뉴가 들어가요'),
+            h('p', null, AI_INFO()
+              ? '하나하나 입력할 시간이 없으면 쓰던 AI 비서에게 맡기세요. 한 번 맡기면 무엇이 들어가는지 정리했어요.'
+              : '하나하나 입력할 시간이 없으면 쓰던 AI 비서에게 맡기세요. 실제 화면으로 보여 드릴게요.')),
+          AI_INFO() ? aiExampleInfo() : aiExampleShots())),
 
       /* 공감 */
       h('section', { class: 'lp-sec', 'aria-labelledby': 'lp-pain-t', 'data-jx': 'pain' },

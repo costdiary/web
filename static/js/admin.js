@@ -8,8 +8,15 @@ const KIND_LABEL = { invoice: '거래명세서', recipe: '요리 사진' };
 const STATUS_LABEL = { ok: '성공', demo: '데모(API 키 없음)', error: '실패' };
 const STATUS_COLOR = { ok: 'var(--blue)', demo: 'var(--ink-2)', error: 'var(--red)' };
 
+/* 서버는 시각을 UTC(끝에 Z)로 저장한다. 운영 현황의 날짜별 숫자와 클릭 기록이 한국 시간이라,
+   여기서도 한국 시간으로 바꿔 보여 준다(안 바꾸면 가입 시각이 9시간 이르게 보여 기록과 안 맞아 보임). */
 function fmt(ts) {
-  return (ts || '').slice(0, 16).replace('T', ' ');
+  const s = ts || '';
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?Z$/.test(s)) {
+    const k = new Date(new Date(s).getTime() + 9 * 3600e3).toISOString();
+    return `${k.slice(0, 10)} ${k.slice(11, 16)}`;
+  }
+  return s.slice(0, 16).replace('T', ' ');
 }
 
 function statusBadge(status) {
@@ -218,7 +225,7 @@ export async function renderStats(box) {
         icon('chat', 20), h('span', null, h('b', null, `새 개선사항 요청 ${nf.format(s.feedback_new)}건`), '이 들어와 있어요.'), icon('chevron', 18)) : null,
       h('section', { class: 'sheet' },
         h('div', { class: 'ad-tiles' },
-          tile('전체 가입자', sg.total, '명', `오늘 +${sg.today} · 7일 +${sg.week}`),
+          tile('전체 가입자', sg.total, '명', `오늘 +${sg.today} · 7일 +${sg.week}${sg.internal ? ` · 운영자·시험 계정 ${sg.internal}개 뺌` : ''}`),
           tile(`최근 ${s.days}일 가입`, sg.period, '명', methods || '아직 없음'),
           tile('오늘 순 방문자', v.today, '명', `화면 열림 ${nf.format(v.today_views)}회`),
           peopleTile(s.days, v),
@@ -385,8 +392,9 @@ export async function renderUsers(box) {
     list.append(h('ul', { class: 'rows' }, res.items.map((u) => h('li', null, h('a', { class: 'row', href: `#/admin/users/${u.id}` },
       h('div', { class: 'row-main' },
         h('div', { class: 'row-title' }, u.store_name || '(가게 이름 없음)', h('span', { class: 'xs muted' }, ` · ${u.email}`)),
-        h('div', { class: 'row-sub' }, [`가입 ${fmt(u.created_at).slice(0, 10)}`, PROVIDER[u.provider] || '이메일', `식자재 ${u.ingredients}`, `메뉴 ${u.menus}`, `명세서 ${u.invoices}`,
-          u.last_login ? `최근 로그인 ${fmt(u.last_login).slice(0, 10)}` : null].filter(Boolean).join(' · '))),
+        h('div', { class: 'row-sub' }, [u.internal ? '운영자·시험 계정(숫자에서 뺌)' : null, `가입 ${fmt(u.created_at).slice(0, 10)}`, PROVIDER[u.provider] || '이메일', `식자재 ${u.ingredients}`, `메뉴 ${u.menus}`, `명세서 ${u.invoices}`,
+          u.last_login ? `최근 로그인 ${fmt(u.last_login).slice(0, 10)}` : null,
+          u.last_active ? `최근 활동 ${fmt(u.last_active).slice(0, 10)}` : null].filter(Boolean).join(' · '))),
       h('div', { class: 'row-end' }, icon('chevron', 18)))))));
     offset += res.items.length;
     more.hidden = offset >= res.total;
@@ -426,7 +434,9 @@ export async function renderUser(box, id) {
       h('dl', { class: 'ledger' },
         h('div', null, h('dt', null, '가입'), h('dd', null, fmt(u.created_at))),
         h('div', null, h('dt', null, '가입 방법'), h('dd', null, u.providers.map((p) => PROVIDER[p] || p).join(', ') || '이메일')),
-        h('div', null, h('dt', null, '마지막 로그인'), h('dd', null, fmt(u.last_login) || '로그아웃 상태'))),
+        h('div', null, h('dt', null, '마지막 로그인'), h('dd', null, fmt(u.last_login) || '로그아웃 상태')),
+        h('div', null, h('dt', null, '마지막 활동'), h('dd', null, fmt(u.last_active) || '기록 없음'))),
+      h('p', { class: 'hint', style: 'margin-top:8px' }, '시각은 모두 한국 시간이에요. 마지막 로그인은 로그인한 때라, 로그인해 둔 채 며칠 쓰면 마지막 활동이 더 늦을 수 있어요.'),
       h('p', { class: 'hint', style: 'margin-top:12px' }, u.identity_verified_at ? `본인인증 ${fmt(u.identity_verified_at)}` : '본인인증 안 함',
         ` · 지금 로그인된 기기 ${u.active_sessions}개`)),
     h('section', { class: 'sheet' },
@@ -624,6 +634,7 @@ export async function renderJourney(box) {
         h('p', { class: 'hint', style: 'margin-top:10px' },
           '세션은 브라우저 탭 하나에서 이어진 한 번의 방문이에요(30분 동안 아무것도 안 하면 새 세션). 각 줄은 그 단계까지 간 세션 수이고, 오른쪽은 바로 윗단계에서 넘어온 비율과 거기서 멈춘 수예요. ',
           s.existing ? `로그인한 기존 사장님 ${nf.format(s.existing)}개 세션은 뺐어요. ` : '',
+          s.since ? `${s.since.replace(/-/g, '.')}부터 세고 있어서, 그 전에 가입한 사람은 여기 '가입 완료'에 없어요. 운영 현황의 가입 수와 다를 수 있어요. ` : '',
           '이메일, IP, 입력한 값은 남기지 않고 90일 뒤 지워요.')),
       h('section', { class: 'sheet' },
         h('div', { class: 'sheet-h' }, h('h2', null, '가입 안 한 사람이 멈춘 곳'), h('span', { class: 'sub' }, '마지막으로 한 일 기준')),

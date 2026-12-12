@@ -21,6 +21,7 @@ import re
 import logging
 import secrets
 from contextlib import closing
+import os
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlsplit
 
@@ -180,6 +181,14 @@ def record(request: Request) -> None:
 
 # ---------------------------------------------------------------- 운영자 화면용 집계
 
+def is_internal(user: dict) -> bool:
+    """운영자 계정이거나 우리 도메인 주소(시험 계정)면 True. 도메인은 INTERNAL_EMAIL_DOMAINS(쉼표)로 바꿀 수 있다."""
+    from . import auth  # auth 가 visits 를 부르므로 여기서 가져온다
+    domains = [d.strip().lower().lstrip("@") for d in (os.getenv("INTERNAL_EMAIL_DOMAINS") or "mycostdiary.com").split(",") if d.strip()]
+    email = (user.get("email") or "").strip().lower()
+    return auth.is_admin_user(user) or any(email.endswith("@" + d) for d in domains)
+
+
 def _days(n: int) -> list[str]:
     now = datetime.now(KST)
     return [(now - timedelta(days=i)).strftime("%Y-%m-%d") for i in range(n - 1, -1, -1)]
@@ -199,7 +208,12 @@ def summary(db, days: int = 30) -> dict:
     week_start = span[-7]
 
     # 가입자(사장님 계정). created_at 은 UTC 라 한국 날짜로 바꿔서 센다.
-    users = db.execute("SELECT id, created_at, signup_source FROM users").fetchall()
+    all_users = db.execute("SELECT id, email, email_verified_at, created_at, signup_source FROM users").fetchall()
+    # 운영자 계정과 우리 도메인(@mycostdiary.com) 시험 계정은 가입자 수·퍼널에서 뺀다.
+    # 안 빼면 화면 숫자가 실제 손님 가입 기록보다 많아 보인다(2026-12-12 확인: 9명 중 3명이 운영자·시험 계정).
+    internal = {u["id"] for u in all_users if is_internal(dict(u))}
+    users = [u for u in all_users if u["id"] not in internal]
+    skip = f" AND u.id NOT IN ({','.join(str(int(i)) for i in internal)})" if internal else ""
     social = {r["user_id"]: r["provider"] for r in db.execute("SELECT user_id, MIN(provider) AS provider FROM oauth_accounts GROUP BY user_id")}
     signup_by_day: dict[str, int] = {}
     method: dict[str, int] = {}
@@ -229,16 +243,21 @@ def summary(db, days: int = 30) -> dict:
     def users_with(table: str) -> int:
         # table 은 아래 고정 문자열만 넘깁니다.
         return db.execute(
-            f"SELECT COUNT(DISTINCT u.id) FROM users u JOIN {table} t ON t.user_id = u.id WHERE u.created_at >= ?",
+            f"SELECT COUNT(DISTINCT u.id) FROM users u JOIN {table} t ON t.user_id = u.id WHERE u.created_at >= ?{skip}",
             (start_utc,)).fetchone()[0]
     start_utc = (datetime.strptime(start, "%Y-%m-%d").replace(tzinfo=KST).astimezone(timezone.utc)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    new_users = db.execute("SELECT COUNT(*) FROM users WHERE created_at >= ?", (start_utc,)).fetchone()[0]
-    returned = db.execute(
-        "SELECT COUNT(DISTINCT u.id) FROM users u JOIN sessions s ON s.user_id = u.id "
-        "WHERE u.created_at >= ? AND julianday(s.created_at) - julianday(u.created_at) >= 1", (start_utc,)).fetchone()[0]
+    new_users = sum(1 for u in users if (u["created_at"] or "") >= start_utc)
+    # 다시 온 사람: 다음 날 이후 새로 로그인했거나, 로그인해 둔 채로 다음 날 이후 화면을 쓴 기록(user_activity)이 있는 계정.
+    # 로그인은 오래 유지돼서, 새 로그인만 세면 매일 쓰는 사장님도 '안 돌아옴'으로 잡혔다.
+    returned = len({r[0] for r in db.execute(
+        "SELECT u.id FROM users u JOIN sessions s ON s.user_id = u.id "
+        f"WHERE u.created_at >= ?{skip} AND julianday(s.created_at) - julianday(u.created_at) >= 1 "
+        "UNION SELECT u.id FROM users u JOIN user_activity a ON a.user_id = u.id "
+        f"WHERE u.created_at >= ?{skip} AND julianday(a.at) - julianday(u.created_at) >= 1",
+        (start_utc, start_utc))})
     # 가입 경로: 이 기간에 가입한 사장님을 경로별로 묶고, 그중 식자재를 1개 이상 넣은(실제로 써 본) 사람도 센다.
     used = {r[0] for r in db.execute(
-        "SELECT DISTINCT u.id FROM users u JOIN ingredients t ON t.user_id = u.id WHERE u.created_at >= ?", (start_utc,))}
+        f"SELECT DISTINCT u.id FROM users u JOIN ingredients t ON t.user_id = u.id WHERE u.created_at >= ?{skip}", (start_utc,))}
     by_src: dict[str, dict] = {}
     for u in users:
         if (u["created_at"] or "") < start_utc:
@@ -303,6 +322,7 @@ def summary(db, days: int = 30) -> dict:
             "week": signups_between(week_start, today),
             "period": signups_between(start, today),
             "by_method": method,
+            "internal": len(internal),  # 위 숫자에서 뺀 운영자·시험 계정 수
         },
         "visits": {
             "tracking_since": first,

@@ -189,7 +189,6 @@ export function openSignup({ onDone, verified = null, prefill = {} } = {}) {
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     err.clear();
-    jx('submit', '', { now: true }); // 가입되면 로그인 상태가 되어 그 뒤로는 마무리 단계만 받으므로, 지금까지 쌓인 것을 먼저 보낸다
     if (!email.value.trim() || pw.value.length < 8) {
       err.show(!email.value.trim() ? '이메일을 입력해 주세요.' : '비밀번호는 8자 이상으로 정해 주세요.');
       return;
@@ -197,6 +196,9 @@ export function openSignup({ onDone, verified = null, prefill = {} } = {}) {
     if (emailCode && !emailCode.sent()) { err.show("이메일 옆 '인증번호 받기'를 눌러 메일로 번호를 받아 주세요."); return; }
     if (emailCode && emailCode.value().length !== 6) { err.show('메일로 받은 인증번호 6자리를 넣어 주세요.'); emailCode.code.focus(); return; }
     if (ivField && !ivResult) { err.show('휴대폰 본인인증을 먼저 해 주세요.'); return; }
+    // 빈칸·번호 빠짐으로 화면에서 막힌 건 '가입 버튼 누름'으로 세지 않는다(오류로만 남음).
+    // 가입되면 로그인 상태가 되어 그 뒤로는 마무리 단계만 받으므로, 지금까지 쌓인 것을 먼저 보낸다.
+    jx('submit', '', { now: true });
     await busy(submit, async () => {
       try {
         await api('/api/auth/signup', { method: 'POST', body: { email: email.value, password: pw.value, store_name: store.value, code: code ? code.value : '', identity_verification_id: ivResult ? ivResult.verification_id : '', email_code: emailCode ? emailCode.value() : '', source: firstSource() } });

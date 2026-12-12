@@ -153,3 +153,34 @@ def test_same_person_across_days_counted_once():
         assert conn.execute("SELECT COUNT(*) FROM visit_ids WHERE day = ?", (old,)).fetchone()[0] == 0
     finally:
         conn.close()
+
+
+def test_stats_leave_out_admin_and_test_accounts_and_count_return_by_activity():
+    """운영 현황 가입 숫자는 실제 손님만. 운영자, 우리 도메인 시험 계정은 빼고, 계정 목록엔 표시만 한다.
+    로그인해 둔 채 다음 날 쓴 사람도 '다시 옴'으로 센다."""
+    from app.db import connect
+    admin_email = f"boss{os.urandom(3).hex()}@example.com"
+    os.environ["ADMIN_EMAILS"] = admin_email
+    with TestClient(app) as adm, TestClient(app) as qa, TestClient(app) as guest:
+        _signup(adm, admin_email)
+        _mark_verified(admin_email)
+        before = adm.get("/api/admin/stats?days=30").json()["signups"]
+        _signup(qa, f"qa{os.urandom(3).hex()}@mycostdiary.com")
+        guest_email = f"g{os.urandom(3).hex()}@example.com"
+        _signup(guest, guest_email)
+        after = adm.get("/api/admin/stats?days=30").json()
+        assert after["signups"]["total"] == before["total"] + 1  # 시험 계정은 안 늘어남
+        assert after["signups"]["internal"] >= 2
+        items = adm.get("/api/admin/users?limit=200").json()["items"]
+        flag = {u["email"]: u["internal"] for u in items}
+        assert flag[admin_email] is True and flag[guest_email] is False
+        assert all("email_verified_at" not in u for u in items)
+
+        # 손님이 이틀 뒤 화면을 쓴 기록만 있어도(새 로그인 없이) 다시 온 사람
+        returned0 = {x["key"]: x["count"] for x in after["funnel"]}["returned"]
+        with connect() as db:
+            uid = db.execute("SELECT id FROM users WHERE email = ?", (guest_email,)).fetchone()[0]
+            db.execute("INSERT INTO user_activity(user_id, at, kind, route, label) VALUES (?, strftime('%Y-%m-%dT%H:%M:%SZ','now','+2 days'), 'page', '#/', '')", (uid,))
+            db.commit()
+        f = {x["key"]: x["count"] for x in adm.get("/api/admin/stats?days=30").json()["funnel"]}
+        assert f["returned"] == returned0 + 1

@@ -575,7 +575,27 @@ function aiExampleInfo() {
     aiFoot());
 }
 
-const AI_INFO = () => new URLSearchParams(location.search).get('ex') === 'b';
+/* 두 모양을 한 구역에 두고 버튼으로 바꿔 본다. 기본은 실제 화면, 주소에 ?ex=b 면 그림 먼저. */
+function aiExample() {
+  const views = [['shots', '실제 화면으로 보기', aiExampleShots()], ['info', '한눈에 보기', aiExampleInfo()]];
+  let cur = new URLSearchParams(location.search).get('ex') === 'b' ? 'info' : 'shots';
+  const panels = views.map(([k, , el]) => h('div', { class: 'lp-ai-view', 'data-v': k, hidden: k !== cur }, el));
+  const seg = h('div', { class: 'lp-seg is-center', role: 'radiogroup', 'aria-label': '사용 예시 보기 방법' },
+    views.map(([k, label]) => {
+      const b = h('button', { type: 'button', role: 'radio', 'aria-checked': String(k === cur) }, label);
+      b.addEventListener('click', () => {
+        if (k === cur) return;
+        jx('ai_view', k); cur = k;
+        seg.querySelectorAll('button').forEach((x) => x.setAttribute('aria-checked', String(x === b)));
+        panels.forEach((pn) => {
+          pn.hidden = pn.dataset.v !== k;
+          if (!pn.hidden) pn.querySelectorAll('.rv').forEach((e) => e.classList.add('is-in'));
+        });
+      });
+      return b;
+    }));
+  return h('div', null, seg, panels);
+}
 
 /* 로고: 밝은 화면용(짙은 갈색 글씨)과 어두운 화면용(크림색 글씨)을 함께 두고 CSS로 하나만 보인다 */
 function logo() {
@@ -670,10 +690,8 @@ export function renderLanding(root, onAuth) {
           h('div', { class: 'lp-sec-h rv' },
             h('p', { class: 'lp-eyebrow' }, '사용 예시'),
             h('h2', { id: 'lp-ai-t' }, 'AI 비서에게 한마디면', h('br'), '식자재와 메뉴가 들어가요'),
-            h('p', null, AI_INFO()
-              ? '하나하나 입력할 시간이 없으면 쓰던 AI 비서에게 맡기세요. 한 번 맡기면 무엇이 들어가는지 정리했어요.'
-              : '하나하나 입력할 시간이 없으면 쓰던 AI 비서에게 맡기세요. 실제 화면으로 보여 드릴게요.')),
-          AI_INFO() ? aiExampleInfo() : aiExampleShots())),
+            h('p', null, '하나하나 입력할 시간이 없으면 쓰던 AI 비서에게 맡기세요. 실제 화면으로 보거나, 한눈에 정리한 그림으로 보세요.')),
+          aiExample())),
 
       /* 공감 */
       h('section', { class: 'lp-sec', 'aria-labelledby': 'lp-pain-t', 'data-jx': 'pain' },

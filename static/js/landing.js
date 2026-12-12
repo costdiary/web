@@ -316,7 +316,7 @@ function demoDelivery() {
       ? `매장에서 팔면 판매가의 ${n1(rate)}%가 남아요.`
       : cp && net < 0
         ? `${n0(cp)}원 쿠폰을 걸면 팔 때마다 ${won(Math.abs(net))} 손해예요.`
-        : `${ch.label}로 한 그릇 팔면 판매가의 ${n1(rate)}%만 남아요.`;
+        : `${ch.label}에서 한 그릇 팔면 판매가의 ${n1(rate)}%만 남아요.`;
     if (ch.key === 'store') { recLine.hidden = true; return; }
     const a = ((ch.fee + ch.pay) / 100) * vat;
     const rec = roundUp100((cost / (TARGET / 100) + dv + cp - (after ? a * cp : 0)) / (1 - a));

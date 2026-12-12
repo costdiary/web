@@ -73,6 +73,22 @@ CREATE TABLE IF NOT EXISTS sessions (
   created_at TEXT NOT NULL
 );
 
+-- AI 비서(메타 뮤즈, 피클, Claude, ChatGPT 등) 연결 키. 사장님이 설정에서 만들고 언제든 끊는다.
+-- 키 원문은 만들 때 한 번만 보여 주고, 여기에는 해시만 둔다(sessions와 같은 방식).
+CREATE TABLE IF NOT EXISTS agent_keys (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  key_hash TEXT NOT NULL UNIQUE,
+  hint TEXT NOT NULL,
+  can_write INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  last_used_at TEXT,
+  revoked_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_agent_keys_user ON agent_keys(user_id);
+
 -- 카카오·네이버·구글 소셜 로그인 연결(14). 한 사장님 계정에 여러 제공자를 연결할 수 있어 users와는
 -- 별도 표로 둔다. 비밀번호 없이 소셜로만 가입한 계정도 users.pw_hash는 NOT NULL이라 아무도 모르는
 -- 임의 값을 넣어 두고(auth.unusable_password_hash), 비밀번호 로그인 경로는 항상 막힌다.

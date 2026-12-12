@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AI 비서에게 맡기기: 식자재와 메뉴 한 번에 넣는 법 | 원가다이어리</title>
-  <meta name="description" content="피클, 메타 뮤즈, ChatGPT 에이전트 같은 AI 비서가 사장님 대신 원가다이어리에 식자재와 메뉴를 넣는 방법. 붙여넣기 양식, 순서, 지킬 규칙.">
+  <meta name="description" content="피클, 메타 뮤즈, ChatGPT 에이전트 같은 AI 비서가 사장님 대신 원가다이어리에 식자재와 메뉴를 넣는 방법. 비밀번호 없이 연결 키(MCP)로 연결, 붙여넣기 양식, 순서, 지킬 규칙.">
   <meta name="robots" content="index, follow">
   <link rel="canonical" href="https://mycostdiary.com/ai">
   <meta property="og:type" content="article">
@@ -43,6 +43,33 @@
     <h1>AI 비서에게 맡기기</h1>
     <p class="meta">원가다이어리 · <time datetime="2026-12-12">2026-12-12 업데이트</time></p>
     <p class="answer"><b>한 줄 요약</b> 사장님이 쓰는 AI 비서(피클, 메타 뮤즈, ChatGPT 에이전트, Claude 같은 브라우저를 다루는 AI)에게 "원가다이어리에 내 식자재랑 메뉴 넣어줘. 방법은 mycostdiary.com/ai 에 있어"라고 말하면 됩니다. AI 비서는 사장님 계정으로 로그인해 <b>가져오기 화면</b>에 아래 양식을 한 번 붙여넣고, 미리보기를 확인한 뒤 저장합니다.</p>
+
+    <h2 id="connect">가장 안전한 길: 비밀번호 대신 연결 키</h2>
+    <p>메타 뮤즈, Claude, ChatGPT처럼 <b>커넥터(MCP)</b>를 지원하는 AI 비서라면 비밀번호를 알려 주지 않아도 됩니다. 연결 키를 넣으면 AI 비서가 화면을 누르지 않고 원가다이어리에 바로 식자재와 메뉴를 넣고, 원가율을 읽어 옵니다.</p>
+    <ol>
+      <li>원가다이어리에 로그인하고 <b>설정 → AI 비서 연결 → 연결 키 만들기</b>를 누릅니다. 키는 이때 한 번만 보입니다.</li>
+      <li>AI 비서에게 아래처럼 말합니다. 키는 AI 비서가 띄우는 <b>보안 입력 칸</b>(키, 토큰, Authorization)에만 넣고, 대화창에는 붙여넣지 않습니다.</li>
+      <li>연결되면 "식자재랑 메뉴 넣어줘", "원가율 높은 메뉴 알려줘"처럼 말하면 됩니다.</li>
+    </ol>
+    <pre class="ai-say">원가다이어리 커넥터(MCP)를 만들어줘.
+주소: https://mycostdiary.com/mcp
+방식: Streamable HTTP, 인증은 Authorization: Bearer 헤더야.
+키는 대화창 말고 보안 입력 칸으로 줄게.
+연결되면 내 식자재랑 메뉴 넣고 원가율 알려줘.</pre>
+    <ul>
+      <li>키마다 <b>읽기와 입력</b> 또는 <b>읽기만</b>을 고릅니다. 읽기만 키로는 아무것도 저장할 수 없습니다.</li>
+      <li>어떤 키로도 식자재, 메뉴, 계정을 지우거나 설정을 바꿀 수 없습니다.</li>
+      <li>설정에서 언제든 <b>끊기</b>를 누르면 그 AI 비서는 바로 들어올 수 없습니다. 1년이 지나면 저절로 끝나고, '모든 기기에서 로그아웃'을 누르면 모든 키가 함께 끊깁니다.</li>
+    </ul>
+    <h3>AI 비서가 쓰는 기능 (MCP 도구)</h3>
+    <ul>
+      <li><code>get_store_summary</code>: 목표 원가율, 식자재와 메뉴 수, 평균 원가율, 원가율 높은 메뉴</li>
+      <li><code>list_ingredients</code>, <code>list_menus</code>, <code>get_menu</code>: 식자재 단가, 메뉴별 원가율과 배달앱별 한 건에 남는 돈</li>
+      <li><code>save_ingredients</code>: 산 단위 그대로 저장(예: 양파 15kg 18,000원). 같은 이름이면 가격만 바뀌고 이력이 남습니다.</li>
+      <li><code>save_menus</code>: 메뉴, 판매가, 1인분 재료. 재료를 안 적은 새 메뉴는 기본 레시피 1인분으로 채웁니다.</li>
+      <li>저장 도구는 <code>dry_run</code>으로 저장 전에 결과를 미리 볼 수 있습니다.</li>
+    </ul>
+    <p>커넥터를 지원하지 않는 AI 비서라면 아래처럼 사장님 계정으로 로그인해 붙여넣는 길을 씁니다.</p>
 
     <h2>사장님이 AI 비서에게 이렇게 말하세요</h2>
     <pre class="ai-say">원가다이어리(mycostdiary.com)에 내 식자재랑 메뉴 넣어줘.
@@ -125,7 +152,7 @@
     <h3>AI 비서가 잘못 넣으면 어떻게 하나요?</h3>
     <p>저장 전 미리보기에 모든 줄이 보이고, 저장한 뒤에도 식자재, 메뉴 화면에서 고칠 수 있습니다. 같은 이름의 식자재는 새로 만들지 않고 가격만 바뀝니다.</p>
     <h3>비밀번호를 AI 비서에게 알려 줘도 되나요?</h3>
-    <p>AI 비서 회사의 보관 방식을 확인하고 결정하세요. 원가다이어리 비밀번호는 다른 사이트와 다르게 쓰는 것이 안전하고, 작업이 끝나면 설정에서 비밀번호를 바꿀 수 있습니다.</p>
+    <p>AI 비서가 커넥터(MCP)를 지원하면 비밀번호 대신 <a href="#connect">연결 키</a>를 쓰세요. 아니라면 AI 비서 회사의 보관 방식을 확인하고 결정하세요. 원가다이어리 비밀번호는 다른 사이트와 다르게 쓰는 것이 안전하고, 작업이 끝나면 설정에서 비밀번호를 바꿀 수 있습니다.</p>
     </article>
   </main>
   <footer>© 원가다이어리 · <a href="/about">원가다이어리 소개</a> · <a href="/guide">안내 글 전체</a></footer>

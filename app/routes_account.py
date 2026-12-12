@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 
-from . import auth, config, email_verify, identity, mail_guard, mailer, market, notifications, oauth, security, services, visits
+from . import agent_keys, auth, config, email_verify, identity, mail_guard, mailer, market, notifications, oauth, security, services, visits
 from .db import ISO, get_db, now_iso, parse_iso, transaction
 from .deps import current_user
 from .routes_market import market_me_summary
@@ -424,6 +424,7 @@ def logout(request: Request, response: Response, db=Depends(get_db)):
 def logout_all(request: Request, response: Response, user: dict = Depends(current_user), db=Depends(get_db)):
     """모든 기기(지금 쓰는 기기 포함)에서 로그아웃합니다. 로그인을 도난당한 것 같을 때 씁니다."""
     auth.drop_all_sessions(db, user["id"])
+    agent_keys.revoke_all(db, user["id"])  # 로그인을 도난당했을 때를 위한 버튼이라 AI 비서 연결 키도 함께 끊습니다.
     security.audit("logout_all", user_id=user["id"], ip=client_ip(request))
     response.delete_cookie(auth.COOKIE_NAME, path="/")
     return {"ok": True}
@@ -500,7 +501,7 @@ def delete_account(body: DeleteAccountIn, request: Request, response: Response, 
             "menus", "ingredient_aliases", "price_history", "invoice_lines", "mk_matches", "mk_demand_signals",
             "mk_buyer_settings", "ws_ad_deliveries", "mk_connections", "ingredients", "invoices", "ocr_usage",
             "channels", "fixed_costs", "shop_profile", "daily_sales", "shop_location", "staff", "sessions",
-            "notifications", "notification_prefs",
+            "notifications", "notification_prefs", "agent_keys",
             "identity_verifications",  # 본인인증 결과(이름·휴대폰)도 탈퇴하면 남기지 않는다.
             "ocr_logs",  # 올린 명세서·요리 사진도 "입력 자료"이므로 탈퇴 시 함께 지운다(개인정보처리방침과 일치).
         ):

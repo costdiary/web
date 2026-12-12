@@ -7,6 +7,7 @@ import { MARKET_ENABLED } from './core.js';
 import { prefsForm } from './notifications.js';
 import { identityBox } from './identity.js';
 import { emailCodeBox } from './auth.js';
+import { agentSection } from './agentkeys.js';
 
 /* 이 기능 전에 이메일로 가입한 계정: 설정에서 자기 주소로 번호를 받아 확인한다. */
 function emailVerifyCell(me) {
@@ -187,6 +188,7 @@ export async function render(box) {
       h('div', { class: 'sheet-h' }, h('h2', null, '알림'), h('a', { class: 'small', href: '#/notifications' }, '알림 보기')),
       h('p', { class: 'small muted', style: 'margin-bottom:10px' }, '받고 싶은 알림만 켜 두세요. 꺼 둔 분류는 알림을 만들지 않고 종 숫자에서도 빠집니다.'),
       prefsForm()),
+    agentSection(),
     h('section', { class: 'sheet' },
       h('div', { class: 'sheet-h' }, h('h2', null, '내 데이터')),
       h('div', { class: 'btn-row' },

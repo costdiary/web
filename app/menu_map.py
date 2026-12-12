@@ -327,7 +327,7 @@ def _round_price(x: float) -> int:
     return int(math.ceil(x / 500.0 - 1e-9) * 500)
 
 
-def suggest(db, user: dict, limit: int = 40) -> dict:
+def suggest(db, user: dict, limit: int = 80) -> dict:
     uid = user["id"]
     mp = build_map(db, user)
     ings, _preps, _pi, menus, _mi = _load(db, uid)
@@ -464,15 +464,18 @@ def suggest(db, user: dict, limit: int = 40) -> dict:
         })
     # 다른 가게들에서 많이 팔리는 메뉴 먼저(판매량·파는 가게 수), 같으면 새로 살 재료가 적은 것, 잘 맞는 것 순.
     ideas.sort(key=lambda x: (-x["_pop"], len(x["missing"]), -x["score"], x["name"]))
-    items, per_cat = [], defaultdict(int)
+    # 기본 레시피끼리는 한 분류(찌개·볶음…)로 몰리지 않게 앞쪽엔 분류당 3개까지, 넘친 것은 버리지 않고 뒤로 보낸다
+    # (위에 보여 주는 '만들 수 있는 메뉴 N개'와 목록 개수가 맞도록).
+    items, overflow, per_cat = [], [], defaultdict(int)
     for x in ideas:
-        if not x["_pop"]:  # 기본 레시피끼리는 한 분류(찌개·볶음…)로 몰리지 않게 분류당 3개까지
+        if not x["_pop"]:
             if per_cat[x["category"]] >= 3:
+                overflow.append(x)
                 continue
             per_cat[x["category"]] += 1
         items.append(x)
-        if len(items) >= limit:
-            break
+    # 순서(많이 팔리는 것 → 새로 살 재료가 적은 것)는 지키고, 같은 묶음 안에서만 넘친 것을 뒤로
+    items = sorted(items + overflow, key=lambda x: (-x["_pop"], len(x["missing"])))[:limit]
     for x in items:
         x.pop("_pop", None)
     ready = [x for x in items if not x["missing"]]
@@ -482,5 +485,8 @@ def suggest(db, user: dict, limit: int = 40) -> dict:
         "summary": {
             "ingredient_count": len(raw), "menu_count": len(menus), "target": target,
             "ready": len(ready), "almost": len(almost), "candidates": len(ideas), "checked": n_recipes,
+            # 목록 길이 제한과 상관없이 실제로 찾은 수
+            "ready_total": sum(1 for x in ideas if not x["missing"]),
+            "almost_total": sum(1 for x in ideas if x["missing"]),
         },
     }

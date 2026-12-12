@@ -93,3 +93,18 @@ def test_empty_store():
         m = c.get("/api/menu-map", headers=H).json()
         assert m["ingredients"] == [] and m["menus"] == []
         assert c.get("/api/menu-ideas", headers=H).json()["items"] == []
+
+
+def test_ideas_counts_match_everything_found():
+    """위에 보이는 '만들 수 있는 메뉴 N개'는 목록 길이 제한·분류당 제한과 상관없이 실제로 찾은 수."""
+    reset_rate_limits()
+    with TestClient(app) as c:
+        _signup(c)
+        build(c, with_sales=False)
+        res = c.get("/api/menu-ideas", headers=H).json()
+        s = res["summary"]
+        assert s["ready_total"] + s["almost_total"] == s["candidates"]
+        # 분류당 3개 제한으로 버리던 것도 이제 목록 뒤에 들어와서 숫자와 목록이 맞는다
+        assert len(res["items"]) == min(s["candidates"], 80)
+        assert sum(1 for x in res["items"] if not x["missing"]) == s["ready_total"]
+        assert s["ready_total"] >= 1

@@ -575,6 +575,53 @@ function aiExampleInfo() {
     aiFoot());
 }
 
+/* AI 비서에게 보낼 첫마디. 누르면 복사된다. 가져오기 화면(import.js AI_SAY)과 /ai 페이지의 첫 줄과 같은 말. */
+const AI_COPY = '원가다이어리(mycostdiary.com)에 내 식자재랑 메뉴 넣어줘. 방법은 https://mycostdiary.com/ai 에 있어. 그대로 따라 해.';
+
+function copyText(text) {
+  if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
+  // http나 옛 브라우저: 화면 밖 글 칸을 골라 복사
+  return new Promise((ok, no) => {
+    const t = h('textarea', { readonly: true, style: { position: 'fixed', top: '-1000px', opacity: '0' } });
+    t.value = text; document.body.append(t); t.select();
+    let done = false;
+    try { done = document.execCommand('copy'); } catch { done = false; }
+    t.remove();
+    if (done) ok(); else no();
+  });
+}
+
+function aiCopyBox() {
+  const say = h('p', { class: 'lp-aic-say', id: 'lp-aic-say' }, AI_COPY);
+  const label = h('span', null, '이 말 복사하기');
+  const stat = h('span', { class: 'sr', role: 'status' });
+  let ic = icon('copy', 20);
+  const btn = h('button', { class: 'lp-btn is-primary is-lg lp-aic-btn', type: 'button', 'aria-describedby': 'lp-aic-say' }, ic, label);
+  const setIcon = (name) => { const n = icon(name, 20); ic.replaceWith(n); ic = n; };
+  let timer = 0;
+  btn.addEventListener('click', () => {
+    jx('ai_copy');
+    copyText(AI_COPY).then(() => {
+      setIcon('check'); label.textContent = '복사했어요'; stat.textContent = '복사했어요. AI 비서 대화창에 붙여넣으세요.';
+      clearTimeout(timer);
+      timer = setTimeout(() => { setIcon('copy'); label.textContent = '이 말 복사하기'; stat.textContent = ''; }, 2500);
+    }, () => {
+      // 복사가 막힌 브라우저: 글을 골라 두어 길게 눌러 복사할 수 있게
+      const r = document.createRange(); r.selectNodeContents(say);
+      const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+      stat.textContent = '복사하지 못했어요. 골라 둔 글을 길게 눌러 복사해 주세요.';
+    });
+  });
+  return h('div', { class: 'lp-aic rv' },
+    h('div', { class: 'lp-aic-h' },
+      h('h3', null, 'AI 비서 쓰는 사장님은 이 말을 복사해서 보내세요'),
+      h('p', null, '설명을 외울 필요 없어요. 보낸 다음 산 식자재와 가격, 파는 메뉴와 판매가를 이어서 말하면 돼요.')),
+    say,
+    h('div', { class: 'lp-aic-row' }, btn,
+      h('a', { class: 'lp-link', href: '/ai', onclick: () => jx('ai_guide') }, 'AI 비서용 안내 보기', icon('chevron', 14))),
+    stat);
+}
+
 /* 두 모양을 한 구역에 두고 버튼으로 바꿔 본다. 기본은 실제 화면, 주소에 ?ex=b 면 그림 먼저. */
 function aiExample() {
   const views = [['shots', '실제 화면으로 보기', aiExampleShots()], ['info', '한눈에 보기', aiExampleInfo()]];
@@ -594,7 +641,7 @@ function aiExample() {
       });
       return b;
     }));
-  return h('div', null, seg, panels);
+  return h('div', { class: 'lp-ai-wrap' }, aiCopyBox(), seg, panels);
 }
 
 /* 로고: 밝은 화면용(짙은 갈색 글씨)과 어두운 화면용(크림색 글씨)을 함께 두고 CSS로 하나만 보인다 */

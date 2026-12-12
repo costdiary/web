@@ -80,3 +80,13 @@ table.wrap td, table.wrap th { white-space: normal; }
 pre.ai-say, pre.ai-form { white-space: pre-wrap; word-break: keep-all; overflow-x: auto; background: rgba(120, 90, 40, .07); border: 1px solid rgba(120, 90, 40, .2); border-radius: 10px; padding: 12px 14px; font: 0.95rem/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 pre.ai-say { font-family: inherit; }
 code { background: rgba(120, 90, 40, .08); border-radius: 4px; padding: 0 4px; }
+
+/* 글 위쪽 입구: 가입 없이 계산해 보기, AI 비서에게 맡기기 */
+.try { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin: 16px 0 8px; }
+.try a { display: grid; gap: 2px; padding: 14px 16px; min-height: 44px; background: var(--sheet); border: 1px solid var(--rule); border-radius: 14px; color: var(--ink); text-decoration: none; }
+.try a:hover { border-color: var(--link); }
+.try a:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+.try b { color: var(--link); font-size: 17px; }
+.try b::after { content: " →"; }
+.try span { font-size: 15px; color: var(--ink-2); line-height: 1.55; }
+.try.is-one { grid-template-columns: 1fr; margin: 0 0 24px; }

@@ -20,7 +20,7 @@
   <meta name="twitter:image" content="https://mycostdiary.com/static/og-image.png">
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/fonts/noto/noto.css?v=1">
-  <link rel="stylesheet" href="/static/guide/guide.css?v=4">
+  <link rel="stylesheet" href="/static/guide/guide.css?v=6">
   <script type="application/ld+json">
 {"@context":"https://schema.org","@graph":[{"@type":"Article","headline":"메뉴 가격 올려야 할까? 얼마나 올릴지 계산하는 법","inLanguage":"ko-KR","datePublished":"2026-12-06","dateModified":"2026-12-06","mainEntityOfPage":"https://mycostdiary.com/guide/menu-price-increase","image":"https://mycostdiary.com/static/og-image.png","about":["메뉴 가격 인상","원가율","식자재 가격 상승"],"author":{"@type":"Organization","@id":"https://mycostdiary.com/#org","name":"원가다이어리","url":"https://mycostdiary.com/about"},"publisher":{"@type":"Organization","@id":"https://mycostdiary.com/#org","name":"원가다이어리","url":"https://mycostdiary.com/","logo":{"@type":"ImageObject","url":"https://mycostdiary.com/static/brand/logo.png"}}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"원가다이어리","item":"https://mycostdiary.com/"},{"@type":"ListItem","position":2,"name":"안내 글","item":"https://mycostdiary.com/guide"},{"@type":"ListItem","position":3,"name":"메뉴 가격 올려야 할까? 얼마나 올릴지 계산하는 법","item":"https://mycostdiary.com/guide/menu-price-increase"}]},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"메뉴 가격은 얼마나 올려야 하나요?","acceptedAnswer":{"@type":"Answer","text":"올릴 판매가 = 지금 재료비 ÷ 목표 원가율로 계산합니다. 재료비 4,140원에 목표 원가율 40%면 약 10,350원, 35%면 약 11,830원입니다."}},{"@type":"Question","name":"가격을 올리면 손님이 줄까 봐 걱정돼요.","acceptedAnswer":{"@type":"Answer","text":"유지되는 판매량 = 올리기 전 한 그릇 남는 돈 ÷ 올린 뒤 한 그릇 남는 돈으로 계산해 보세요. 9,000원에서 10,000원으로 올리면 남는 돈이 4,860원에서 5,860원이 되어, 손님이 17%까지 줄어도 한 달 남는 돈은 같습니다."}},{"@type":"Question","name":"재료값이 올랐는데 가격을 그대로 두면 얼마나 손해인가요?","acceptedAnswer":{"@type":"Answer","text":"오른 재료비 × 한 달 판매량만큼 남는 돈이 줄어듭니다. 재료비가 460원 오른 메뉴를 한 달 1,500그릇 팔면 69만 원이 덜 남습니다."}},{"@type":"Question","name":"어떤 메뉴부터 가격을 올려야 하나요?","acceptedAnswer":{"@type":"Answer","text":"원가율이 목표보다 가장 높은 메뉴, 많이 팔리는 메뉴, 수수료 때문에 먼저 적자가 되는 배달 메뉴 순서로 봅니다."}}]}]}
   </script>
@@ -32,6 +32,10 @@
       <h1>메뉴 가격 올려야 할까? 얼마나 올릴지 계산하는 법</h1>
       <p class="meta">원가다이어리 · <time datetime="2026-12-06">2026-12-06 업데이트</time></p>
       <p class="answer"><b>한 줄 답</b> 올릴 판매가 = 지금 재료비 ÷ 목표 원가율입니다. 재료비가 4,140원, 목표 원가율이 40%면 약 10,350원이 나옵니다. 9,000원짜리 메뉴를 10,000원으로 올리면 한 그릇에 남는 돈이 4,860원에서 5,860원이 되어, <b>손님이 17%까지 줄어도</b> 한 달에 남는 돈은 그대로입니다.</p>
+      <nav class="try" aria-label="바로 해 보기">
+        <a href="/guide/cost-calculator" data-jx="guide_try"><b>가입 없이 계산해 보기</b><span>재료비를 넣으면 목표 원가율에 맞는 판매가가 바로 나와요.</span></a>
+        <a href="/ai" data-jx="guide_ai"><b>AI 비서에게 맡기기</b><span>쓰는 AI 비서에게 한마디 보내면 식자재와 메뉴를 대신 넣어 줘요.</span></a>
+      </nav>
       <p class="lead">재료값은 계속 오르는데 가격을 올리면 손님이 떠날까 봐 망설이는 사장님이 많습니다. 감으로 정하지 말고, 얼마를 올려야 하는지와 올렸을 때 손님이 얼마나 줄면 손해인지 두 숫자를 먼저 계산해 보세요.</p>
       <h2>1. 지금 원가율부터 다시 계산</h2>
       <p class="formula">원가율(%) = 한 그릇 재료비 ÷ 판매가 × 100</p>
@@ -88,6 +92,7 @@
       <h2 style="margin-top:0">어느 메뉴를 얼마나 올릴지, 숫자로</h2>
       <p>원가다이어리에 거래명세서나 영수증 단가를 넣어 두면, 재료값이 바뀔 때 영향받는 메뉴의 원가율과 목표 원가율에 맞춘 권장 판매가를 다시 계산해 보여 줍니다. 배달앱별 판매가도 따로 계산합니다.</p>
       <a class="btn" href="/">원가다이어리 시작하기</a>
+      <p class="note">하나하나 넣을 시간이 없으면 <a href="/ai" data-jx="guide_ai">AI 비서에게 맡기는 법</a>을 보세요.</p>
     </section>
 
     <nav class="related" aria-label="다른 안내 글">
@@ -102,6 +107,6 @@
     </nav>
   </main>
   <footer>© 원가다이어리 · <a href="/about">원가다이어리 소개</a> · <a href="/guide">안내 글 전체</a></footer>
-  <script type="module" src="/static/js/guide-ga.js"></script>
+  <script type="module" src="/static/js/guide-ga.js?v=2"></script>
 </body>
 </html>

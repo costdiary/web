@@ -185,3 +185,18 @@ def test_cost_calculation_pillar_page():
     assert "/guide/cost-calculation</loc>" in c.get("/sitemap.xml").text
     for path in ("/", "/guide", "/llms.txt"):
         assert "/guide/cost-calculation" in c.get(path).text, path
+
+
+def test_every_guide_has_calc_and_ai_entry():
+    # 안내 글마다 '가입 없이 계산해 보기'와 'AI 비서에게 맡기기'(/ai) 입구
+    from app.main import GUIDES
+    from app.journey import STEPS
+    import pathlib
+    root = pathlib.Path(__file__).resolve().parents[1] / "static" / "guide"
+    for slug in list(GUIDES) + ["index"]:
+        html = (root / f"{slug}.html").read_text(encoding="utf-8")
+        assert 'href="/ai" data-jx="guide_ai"' in html, slug
+        if slug != "cost-calculator":
+            assert 'data-jx="guide_try"' in html and "가입 없이 계산해 보기" in html, slug
+    for s in ("guide_try", "guide_ai", "ai_copy", "ai_guide", "ai_view"):
+        assert s in STEPS

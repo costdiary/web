@@ -171,12 +171,12 @@
   <link rel="apple-touch-icon" href="/static/brand/touch-icon-192.png">
   <link rel="stylesheet" href="/static/style.css?v=25">
   <link rel="stylesheet" href="/static/fonts/noto/noto.css?v=1">
-  <link rel="stylesheet" href="/static/landing.css?v=9">
+  <link rel="stylesheet" href="/static/landing.css?v=10">
   <!-- 첫 화면 JS 를 한꺼번에 미리 받기(import 를 따라 차례로 받느라 느린 휴대폰에서 빈 화면이 길어지는 것 방지).
        목록은 main.js 의 import 와 같아야 한다: tests/test_landing_speed.py 가 확인한다. -->
   <link rel="modulepreload" href="/static/js/core.js">
   <link rel="modulepreload" href="/static/js/ui.js">
-  <link rel="modulepreload" href="/static/js/landing.js?v=31">
+  <link rel="modulepreload" href="/static/js/landing.js?v=32">
   <link rel="modulepreload" href="/static/js/dashboard.js">
   <link rel="modulepreload" href="/static/js/ingredients.js">
   <link rel="modulepreload" href="/static/js/menus.js">
@@ -245,6 +245,10 @@
         <p>손님은 있는데 남는 돈이 없다면 대개 재료값이 올랐는데 그대로인 판매가, 배달 수수료와 배달비, 사장님 부담 할인, 폐기와 과다 담기, 손익분기 근처의 매출, 주휴수당 같은 빠진 인건비, 세금·대출 원금 중 어딘가에서 돈이 샙니다. 원가다이어리는 메뉴별 원가율과 배달 한 건에 남는 돈, 손익분기 매출을 계산해 어디서 새는지 숫자로 보여 줍니다. 확인 순서는 <a href="/guide/no-profit">장사해도 남는 게 없을 때: 원인 7가지와 확인 순서</a>에 정리했습니다.</p>
       </section>
       <section>
+        <h2>AI 비서에게 맡기기</h2>
+        <p>피클, 메타 뮤즈, ChatGPT 에이전트처럼 화면을 다루는 AI 비서를 쓰는 사장님은 "원가다이어리(mycostdiary.com)에 내 식자재랑 메뉴 넣어줘. 방법은 https://mycostdiary.com/ai 에 있어. 그대로 따라 해."라고 보내고, 산 식자재와 가격, 파는 메뉴와 판매가를 이어서 말하면 됩니다. AI 비서가 따를 순서와 붙여넣기 양식은 <a href="/ai">AI 비서에게 맡기기</a>에 있습니다.</p>
+      </section>
+      <section>
         <h2>할 수 있는 일</h2>
         <ul>
           <li>장 본 영수증이나 거래명세서의 단가를 넣으면 지난 단가와 비교해 보여 줘요.</li>
@@ -303,7 +307,7 @@
   </div>
   <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
   <noscript><p class="noscript">원가다이어리는 자바스크립트를 켜야 사용할 수 있습니다.</p></noscript>
-  <script type="module" src="/static/js/main.js?v=40"></script>
+  <script type="module" src="/static/js/main.js?v=41"></script>
   <script type="module" src="/static/js/inspect.js"></script>
 </body>
 </html>

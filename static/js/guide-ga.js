@@ -18,8 +18,12 @@ import * as journey from './journey.js';
     journey.start();
     journey.step('view', location.pathname, { now: true });
     document.addEventListener('click', (e) => {
-      const a = e.target instanceof Element ? e.target.closest('a[href="/"]') : null;
+      const el = e.target instanceof Element ? e.target : null;
+      const a = el?.closest('a[href="/"]');
       if (a) journey.step('guide_cta', (a.textContent || '').trim().slice(0, 40), { now: true });
+      // 글 위쪽 '가입 없이 계산해 보기'(guide_try), 'AI 비서에게 맡기기'(guide_ai) 입구
+      const t = el?.closest('a[data-jx]');
+      if (t) journey.step(t.dataset.jx, location.pathname, { now: true });
     }, true);
     document.addEventListener('input', () => journey.step('guide_calc'), { once: true });
   }

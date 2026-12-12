@@ -104,7 +104,7 @@ def list_users(q: str = "", limit: int = 50, offset: int = 0,
         params = [like, like]
     total = db.execute(f"SELECT COUNT(*) FROM users u {where}", params).fetchone()[0]
     rows = db.execute(
-        "SELECT u.id, u.email, u.store_name, u.created_at, u.identity_verified_at, "
+        "SELECT u.id, u.email, u.email_verified_at, u.store_name, u.created_at, u.identity_verified_at, "
         "(SELECT MIN(provider) FROM oauth_accounts o WHERE o.user_id = u.id) AS provider, "
         "(SELECT COUNT(*) FROM ingredients WHERE user_id = u.id) AS ingredients, "
         "(SELECT COUNT(*) FROM menus WHERE user_id = u.id) AS menus, "
@@ -114,7 +114,13 @@ def list_users(q: str = "", limit: int = 50, offset: int = 0,
         f"FROM users u {where} ORDER BY u.id DESC LIMIT ? OFFSET ?",
         [*params, limit, offset],
     ).fetchall()
-    return {"total": total, "items": [dict(r) for r in rows]}
+    items = []
+    for r in rows:
+        d = dict(r)
+        d["internal"] = visits.is_internal(d)  # 운영 현황 숫자에서 빠지는 계정
+        d.pop("email_verified_at", None)
+        items.append(d)
+    return {"total": total, "items": items}
 
 
 def _user_or_404(db, uid: int) -> dict:

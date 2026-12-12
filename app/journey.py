@@ -33,6 +33,7 @@ ENTRY_RE = re.compile(r"^/(?:guide(?:/[a-z0-9-]{1,40})?|about)?$")
 SECTIONS = (
     ("hero", "맨 위(첫 화면)"),
     ("features", "계산해 보기"),
+    ("ai", "AI 비서 사용 예시"),
     ("pain", "이런 고민"),
     ("start", "이렇게 시작해요"),
     ("scope", "하는 일, 안 하는 일"),

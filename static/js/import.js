@@ -21,7 +21,7 @@ export async function render(box) {
 
   const S = { file: null, parsed: null, si: 0, kind: 'ingredients', headerRow: 1, mapping: {}, onConflict: 'update', paste: '', fillBasic: true };
   // AI 비서에게 맡길 때 사장님이 복사해 보낼 한마디(/ai 안내와 같은 내용)
-  const AI_SAY = '원가다이어리(mycostdiary.com)에 내 식자재랑 메뉴 넣어줘. 방법은 https://mycostdiary.com/ai 에 있어. 그대로 따라 해.\n'
+  const AI_SAY = 'https://mycostdiary.com/ai 에 나온 방법대로 원가다이어리에 내 식자재와 메뉴를 넣어 줘.\n'
     + '(여기에 산 식자재와 가격, 파는 메뉴와 판매가를 말로 적어 주세요. 예: 양파 15kg 18,000원, 제육볶음 9,000원)';
 
   /* ---------------- 1. 파일 고르기 ---------------- */

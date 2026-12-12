@@ -493,7 +493,7 @@ function faqList() {
    두 가지 모양: 'shots'(실제 앱 화면 스샷 3장)와 'info'(인포그래픽). 기본은 shots, 주소에 ?ex=b 를 붙이면 info.
    화면과 숫자는 예시 가게('맛있는 한식당')에 아래 말 그대로 넣어 본 결과(식자재 17개, 기본 레시피로 채운 메뉴 3개).
    스샷 다시 찍기: 빈 데이터로 서버를 띄우고 #/import 글로 붙여넣기에 같은 양식을 넣어 찍는다(static/landing/ai*.webp). */
-const AI_SAY = '원가다이어리에 내 식자재랑 메뉴 넣어줘. 방법은 mycostdiary.com/ai 에 있어. 앞다리살 2kg 2만 원, 양파 15kg 18,000원에 샀고, 제육볶음 9,500원, 김치찌개 9,000원, 된장찌개 8,000원에 팔아.';
+const AI_SAY = 'mycostdiary.com/ai 에 나온 방법대로 원가다이어리에 내 식자재와 메뉴를 넣어 줘. 앞다리살은 2kg에 2만 원, 양파는 15kg에 18,000원에 샀고, 제육볶음 9,500원, 김치찌개 9,000원, 된장찌개 8,000원에 팔아.';
 const AI_MENUS = [['김치찌개', 35.8, 3226], ['제육볶음', 30.5, 2896], ['된장찌개', 27.0, 2160]];
 const AI_SHOTS = [
   ['ai1-paste', 'AI 비서가 가져오기 화면에 붙여넣어요', '산 식자재와 파는 메뉴를 양식대로 한 번에 붙여넣고 읽어요.'],
@@ -575,8 +575,8 @@ function aiExampleInfo() {
     aiFoot());
 }
 
-/* AI 비서에게 보낼 첫마디. 누르면 복사된다. 가져오기 화면(import.js AI_SAY)과 /ai 페이지의 첫 줄과 같은 말. */
-const AI_COPY = '원가다이어리(mycostdiary.com)에 내 식자재랑 메뉴 넣어줘. 방법은 https://mycostdiary.com/ai 에 있어. 그대로 따라 해.';
+/* AI 비서에게 보낼 첫마디. 누르면 복사된다. 가져오기 화면(import.js AI_SAY)의 첫 줄과 같은 말. */
+const AI_COPY = 'https://mycostdiary.com/ai 에 나온 방법대로 원가다이어리에 내 식자재와 메뉴를 넣어 줘.';
 
 function copyText(text) {
   if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
@@ -592,34 +592,31 @@ function copyText(text) {
 }
 
 function aiCopyBox() {
-  const say = h('p', { class: 'lp-aic-say', id: 'lp-aic-say' }, AI_COPY);
-  const label = h('span', null, '이 말 복사하기');
-  const stat = h('span', { class: 'sr', role: 'status' });
+  // 첫 화면에는 버튼 하나만 둔다. 누르면 복사하고, 복사한 말과 다음에 할 일을 그때 보여 준다.
+  const say = h('p', { class: 'lp-aic-say' }, AI_COPY);
+  const msg = h('p', { class: 'lp-aic-msg' });
+  const more = h('div', { class: 'lp-aic-more', hidden: true, role: 'status' }, msg, say);
+  const label = h('span', null, 'AI 비서에게 보낼 말 복사하기');
   let ic = icon('copy', 20);
-  const btn = h('button', { class: 'lp-btn is-primary is-lg lp-aic-btn', type: 'button', 'aria-describedby': 'lp-aic-say' }, ic, label);
+  const btn = h('button', { class: 'lp-btn is-primary is-lg lp-aic-btn', type: 'button', 'aria-expanded': 'false' }, ic, label);
   const setIcon = (name) => { const n = icon(name, 20); ic.replaceWith(n); ic = n; };
   let timer = 0;
+  const open = (text) => { msg.textContent = text; more.hidden = false; btn.setAttribute('aria-expanded', 'true'); };
   btn.addEventListener('click', () => {
     jx('ai_copy');
     copyText(AI_COPY).then(() => {
-      setIcon('check'); label.textContent = '복사했어요'; stat.textContent = '복사했어요. AI 비서 대화창에 붙여넣으세요.';
+      open('복사했어요. AI 비서 대화창에 붙여넣고, 식자재 가격과 메뉴 판매가를 이어서 적어 보내세요.');
+      setIcon('check'); label.textContent = '복사했어요';
       clearTimeout(timer);
-      timer = setTimeout(() => { setIcon('copy'); label.textContent = '이 말 복사하기'; stat.textContent = ''; }, 2500);
+      timer = setTimeout(() => { setIcon('copy'); label.textContent = 'AI 비서에게 보낼 말 복사하기'; }, 2500);
     }, () => {
       // 복사가 막힌 브라우저: 글을 골라 두어 길게 눌러 복사할 수 있게
+      open('자동으로 복사하지 못했어요. 아래 글을 길게 눌러 복사해 주세요.');
       const r = document.createRange(); r.selectNodeContents(say);
       const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
-      stat.textContent = '복사하지 못했어요. 골라 둔 글을 길게 눌러 복사해 주세요.';
     });
   });
-  return h('div', { class: 'lp-aic rv' },
-    h('div', { class: 'lp-aic-h' },
-      h('h3', null, 'AI 비서 쓰는 사장님은 이 말을 복사해서 보내세요'),
-      h('p', null, '설명을 외울 필요 없어요. 보낸 다음 산 식자재와 가격, 파는 메뉴와 판매가를 이어서 말하면 돼요.')),
-    say,
-    h('div', { class: 'lp-aic-row' }, btn,
-      h('a', { class: 'lp-link', href: '/ai', onclick: () => jx('ai_guide') }, 'AI 비서용 안내 보기', icon('chevron', 14))),
-    stat);
+  return h('div', { class: 'lp-aic rv' }, btn, more);
 }
 
 /* 두 모양을 한 구역에 두고 버튼으로 바꿔 본다. 기본은 실제 화면, 주소에 ?ex=b 면 그림 먼저. */

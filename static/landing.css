@@ -543,17 +543,15 @@ details[open] > summary .lp-faq-ic::after { transform: rotate(0deg); }
 .lp-ai-cap p { margin-top: 4px; font-size: 0.9375rem; color: var(--ink-2); }
 .lp-ai-foot { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 16px; font-size: 0.875rem; color: var(--ink-3); text-align: center; }
 .lp-ai-foot .lp-link { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; color: var(--blue); }
-/* AI 비서에게 보낼 말 복사 칸 */
+/* AI 비서에게 보낼 말 복사: 버튼 하나, 누르면 복사한 말과 다음 할 일이 펼쳐진다 */
 .lp-ai-wrap { display: grid; }
-.lp-aic { display: grid; gap: 16px; max-width: 720px; width: 100%; margin: 0 auto 40px; padding: 26px; border: 1px solid var(--rule); border-radius: 28px; background: var(--sheet); box-shadow: var(--shadow-2); }
-.lp-aic-h h3 { font-size: clamp(1.25rem, 3.4vw, 1.5rem); font-weight: 800; letter-spacing: -0.02em; line-height: 1.4; }
-.lp-aic-h p { margin-top: 6px; font-size: 0.9688rem; color: var(--ink-2); }
-.lp-aic-say { padding: 16px 18px; border: 1px dashed var(--rule-2); border-radius: 16px; background: var(--tint); font-size: 1.0625rem; font-weight: 600; line-height: 1.65; color: var(--ink); overflow-wrap: anywhere; user-select: all; }
-.lp-aic-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
-.lp-aic-row .lp-link { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; color: var(--blue); }
+.lp-aic { display: grid; justify-items: center; gap: 14px; max-width: 640px; width: 100%; margin: 0 auto 28px; }
 .lp-aic-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
-.lp-aic .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-@media (max-width: 559px) { .lp-aic { padding: 20px; border-radius: 22px; } .lp-aic-btn { width: 100%; } .lp-aic-row { justify-content: center; } }
+.lp-aic-more { display: grid; gap: 10px; width: 100%; padding: 18px 20px; border: 1px solid var(--rule); border-radius: 20px; background: var(--sheet); box-shadow: var(--shadow-1); }
+.lp-aic-more[hidden] { display: none; }
+.lp-aic-msg { font-size: 0.9688rem; color: var(--ink-2); }
+.lp-aic-say { padding: 14px 16px; border: 1px dashed var(--rule-2); border-radius: 14px; background: var(--tint); font-size: 1rem; font-weight: 600; line-height: 1.65; color: var(--ink); overflow-wrap: anywhere; user-select: all; }
+@media (max-width: 559px) { .lp-aic-btn { width: 100%; } }
 
 /* 인포그래픽 모양(?ex=b): 벤토 카드 네 장 */
 .lp-aig { display: grid; gap: 16px; }

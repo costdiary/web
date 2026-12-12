@@ -106,6 +106,10 @@ def test_logged_in_activity():
         assert a["total"] == 2
         assert a["items"][0]["label"] == "저장 하기" and a["items"][0]["route"] == "#/menus/:id"
         assert a["items"][1]["screen"] == "메뉴 수정"
+        # 계정 목록·상세에도 마지막 활동 시각이 같이 나와 클릭 기록과 맞춰 볼 수 있다
+        d = adm.get(f"/api/admin/users/{uid}").json()
+        assert d["last_active"] and d["last_active"].endswith("Z")
+        assert any(u["id"] == uid and u["last_active"] == d["last_active"] for u in adm.get("/api/admin/users?limit=200").json()["items"])
         s = adm.get("/api/admin/activity?days=1").json()
         assert any(c["label"] == "저장 하기" for c in s["clicks"])
         assert any(p["user_id"] == uid for p in s["people"])

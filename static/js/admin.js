@@ -8,8 +8,15 @@ const KIND_LABEL = { invoice: '거래명세서', recipe: '요리 사진' };
 const STATUS_LABEL = { ok: '성공', demo: '데모(API 키 없음)', error: '실패' };
 const STATUS_COLOR = { ok: 'var(--blue)', demo: 'var(--ink-2)', error: 'var(--red)' };
 
+/* 서버는 시각을 UTC(끝에 Z)로 저장한다. 운영 현황의 날짜별 숫자와 클릭 기록이 한국 시간이라,
+   여기서도 한국 시간으로 바꿔 보여 준다(안 바꾸면 가입 시각이 9시간 이르게 보여 기록과 안 맞아 보임). */
 function fmt(ts) {
-  return (ts || '').slice(0, 16).replace('T', ' ');
+  const s = ts || '';
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?Z$/.test(s)) {
+    const k = new Date(new Date(s).getTime() + 9 * 3600e3).toISOString();
+    return `${k.slice(0, 10)} ${k.slice(11, 16)}`;
+  }
+  return s.slice(0, 16).replace('T', ' ');
 }
 
 function statusBadge(status) {
@@ -386,7 +393,8 @@ export async function renderUsers(box) {
       h('div', { class: 'row-main' },
         h('div', { class: 'row-title' }, u.store_name || '(가게 이름 없음)', h('span', { class: 'xs muted' }, ` · ${u.email}`)),
         h('div', { class: 'row-sub' }, [`가입 ${fmt(u.created_at).slice(0, 10)}`, PROVIDER[u.provider] || '이메일', `식자재 ${u.ingredients}`, `메뉴 ${u.menus}`, `명세서 ${u.invoices}`,
-          u.last_login ? `최근 로그인 ${fmt(u.last_login).slice(0, 10)}` : null].filter(Boolean).join(' · '))),
+          u.last_login ? `최근 로그인 ${fmt(u.last_login).slice(0, 10)}` : null,
+          u.last_active ? `최근 활동 ${fmt(u.last_active).slice(0, 10)}` : null].filter(Boolean).join(' · '))),
       h('div', { class: 'row-end' }, icon('chevron', 18)))))));
     offset += res.items.length;
     more.hidden = offset >= res.total;
@@ -426,7 +434,9 @@ export async function renderUser(box, id) {
       h('dl', { class: 'ledger' },
         h('div', null, h('dt', null, '가입'), h('dd', null, fmt(u.created_at))),
         h('div', null, h('dt', null, '가입 방법'), h('dd', null, u.providers.map((p) => PROVIDER[p] || p).join(', ') || '이메일')),
-        h('div', null, h('dt', null, '마지막 로그인'), h('dd', null, fmt(u.last_login) || '로그아웃 상태'))),
+        h('div', null, h('dt', null, '마지막 로그인'), h('dd', null, fmt(u.last_login) || '로그아웃 상태')),
+        h('div', null, h('dt', null, '마지막 활동'), h('dd', null, fmt(u.last_active) || '기록 없음'))),
+      h('p', { class: 'hint', style: 'margin-top:8px' }, '시각은 모두 한국 시간이에요. 마지막 로그인은 로그인한 때라, 로그인해 둔 채 며칠 쓰면 마지막 활동이 더 늦을 수 있어요.'),
       h('p', { class: 'hint', style: 'margin-top:12px' }, u.identity_verified_at ? `본인인증 ${fmt(u.identity_verified_at)}` : '본인인증 안 함',
         ` · 지금 로그인된 기기 ${u.active_sessions}개`)),
     h('section', { class: 'sheet' },

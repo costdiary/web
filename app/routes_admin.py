@@ -109,7 +109,8 @@ def list_users(q: str = "", limit: int = 50, offset: int = 0,
         "(SELECT COUNT(*) FROM ingredients WHERE user_id = u.id) AS ingredients, "
         "(SELECT COUNT(*) FROM menus WHERE user_id = u.id) AS menus, "
         "(SELECT COUNT(*) FROM invoices WHERE user_id = u.id) AS invoices, "
-        "(SELECT MAX(created_at) FROM sessions WHERE user_id = u.id) AS last_login "
+        "(SELECT MAX(created_at) FROM sessions WHERE user_id = u.id) AS last_login, "
+        "(SELECT MAX(at) FROM user_activity WHERE user_id = u.id) AS last_active "
         f"FROM users u {where} ORDER BY u.id DESC LIMIT ? OFFSET ?",
         [*params, limit, offset],
     ).fetchall()
@@ -133,6 +134,7 @@ def get_user(uid: int, admin: dict = Depends(current_admin), db=Depends(get_db))
         "providers": [r["provider"] for r in db.execute("SELECT provider FROM oauth_accounts WHERE user_id = ?", (uid,))],
         "counts": {t: count(t) for t in ("ingredients", "menus", "invoices", "preps", "daily_sales", "staff", "ocr_logs", "donations")},
         "last_login": db.execute("SELECT MAX(created_at) FROM sessions WHERE user_id = ?", (uid,)).fetchone()[0],
+        "last_active": db.execute("SELECT MAX(at) FROM user_activity WHERE user_id = ?", (uid,)).fetchone()[0],
         "active_sessions": db.execute("SELECT COUNT(*) FROM sessions WHERE user_id = ? AND expires_at > ?",
                                       (uid, now_iso())).fetchone()[0],
         "recent_events": [dict(r) for r in db.execute(

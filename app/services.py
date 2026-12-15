@@ -21,8 +21,11 @@ def add_history(db, user_id, ingredient_id, unit_price, pack_size, pack_unit, pa
     )
 
 
-def apply_price(db, user_id, ing, pack_size, pack_unit, pack_price, source, invoice_id=None, ts=None) -> dict:
-    """식자재 하나의 구매 규격·가격을 반영합니다. 단가가 달라졌을 때만 이력을 남깁니다."""
+def apply_price(db, user_id, ing, pack_size, pack_unit, pack_price, source, invoice_id=None, ts=None, correct=False) -> dict:
+    """식자재 하나의 구매 규격·가격을 반영합니다. 단가가 달라졌을 때만 이력을 남깁니다.
+    correct=True 는 '잘못 넣은 값을 고친다'는 뜻: 새 이력을 남기지 않고 가장 최근 이력을 이 값으로 덮어쓰며,
+    그 기록 때문에 생긴 '올랐어요/내렸어요' 알림도 지운다(2026-12-15: 5개입 값을 1개 값으로 넣었다가 고치자
+    '80% 내렸어요' 알림이 와서 사장님이 가격 기록을 직접 지운 일이 있었다)."""
     ts = ts or now_iso()
     unit = units.canon_unit(pack_unit)
     kind, base_qty = units.to_base(pack_size, unit)
@@ -34,7 +37,24 @@ def apply_price(db, user_id, ing, pack_size, pack_unit, pack_price, source, invo
         "price_checked_at=?, updated_at=? WHERE id=? AND user_id=?",
         (kind, new_price, pack_size, unit, pack_price, ts, ts, ing["id"], user_id),
     )
-    if changed:
+    last = None
+    if changed and correct:
+        last = db.execute(
+            "SELECT id, created_at FROM price_history WHERE ingredient_id = ? AND user_id = ? ORDER BY created_at DESC, id DESC LIMIT 1",
+            (ing["id"], user_id),
+        ).fetchone()
+    if last is not None:
+        prev = db.execute(
+            "SELECT unit_price FROM price_history WHERE ingredient_id = ? AND user_id = ? AND id != ? "
+            "ORDER BY created_at DESC, id DESC LIMIT 1", (ing["id"], user_id, last["id"])).fetchone()
+        if prev is not None and abs(prev["unit_price"] - new_price) <= 1e-9 * max(1.0, abs(new_price)):
+            db.execute("DELETE FROM price_history WHERE id = ?", (last["id"],))  # 바로 전 값으로 돌아갔으면 잘못 넣은 줄은 없앤다
+        else:
+            db.execute("UPDATE price_history SET unit_price=?, pack_size=?, pack_unit=?, pack_price=? WHERE id=?",
+                       (new_price, pack_size, unit, pack_price, last["id"]))
+        db.execute("DELETE FROM notifications WHERE user_id = ? AND dedupe_key IN (?, ?)",
+                   (user_id, f"price_up:{ing['id']}:{last['created_at']}", f"price_down:{ing['id']}:{last['created_at']}"))
+    elif changed:
         add_history(db, user_id, ing["id"], new_price, pack_size, unit, pack_price, source, invoice_id, ts)
     if source != "prep":  # 프렙 자체 가격 반영이 스스로를 다시 트리거하는 걸 막는다(순환 방지)
         from . import preps as preps_mod  # 지연 임포트: preps.py가 services.add_history를 쓰므로 순환 임포트 방지

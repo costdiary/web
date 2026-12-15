@@ -6,6 +6,7 @@ import {
 import { marginBar, stamp, num, emptyBlock, stmt, sgn, localSuggest } from './ui.js';
 import { menuTotals, channelResult, flatChannel, effUnitCost } from './calc.js';
 import { menuTabs } from './menutabs.js';
+import { openIngredientEditor } from './ingredients.js';
 import { SIZE_GROUPS, sizeLabel, sizedName, suggestScale, sameNameMenus } from './menusize.js';
 
 /* 메뉴 추천(ideas.js)에서 '이 메뉴 만들어 보기'를 누르면 새 메뉴 화면을 이 값으로 미리 채워 연다. */
@@ -275,6 +276,32 @@ export async function renderEditor(box, id) {
     fill(chanBox, chans.map((c) => channelBlock(c, channelResult(t.cost, sale, flatChannel(c), target, vat), sale, t)));
   }
 
+  /* 메뉴 화면을 떠나지 않고 새 식자재 등록: 산 양과 가격만 적으면 이 줄에 바로 들어간다. */
+  async function addIngredientFor(r, nm) {
+    await openIngredientEditor(null, (item) => {
+      if (!item) return;
+      ings.push(item);
+      byName.set(item.name, item);
+      if (!ingNames.includes(item.name)) ingNames.push(item.name);
+      r.name.value = item.name;
+      setUnits(r, item.kind);
+      recalc();
+      r.qty.focus();
+    }, { name: nm });
+  }
+
+  /* 2026-12-15: 용기값을 메뉴 '기타 원가'와 배달 설정 '포장, 용기비'에 둘 다 넣어 배달 남는 돈이 그만큼 적게 나온 가게가 있었다. */
+  const packChans = chans.filter((c) => c.state.pack_cost > 0);
+  const packWarn = h('p', { class: 'note-warn', role: 'status', hidden: true });
+  function paintPackWarn() {
+    const o = parseNum(other.value) || 0;
+    packWarn.hidden = !(o > 0 && packChans.length);
+    if (packWarn.hidden) return;
+    fill(packWarn, h('b', null, '포장비가 두 번 들어갔을 수 있어요. '),
+      `배달 설정에 포장, 용기비(${packChans.map((c) => `${c.short} ${n0(c.state.pack_cost)}원`).join(', ')})가 이미 있어서 배달 한 건 계산에 더해지고 있어요. `,
+      '기타 원가에 용기값을 넣으셨다면 여기서는 빼 주세요.');
+  }
+
   let recommended = null;
   function recalc() {
     const parts = [];
@@ -287,7 +314,15 @@ export async function renderEditor(box, id) {
       r.err.textContent = '';
       r.cost.className = 'm-cost muted';
       if (!nm && !r.qty.value.trim()) { r.cost.textContent = '–'; continue; }
-      if (!ing) { r.err.textContent = nm ? `'${nm}'은(는) 등록된 식자재가 아닙니다. 목록에서 골라 주세요.` : '재료 이름을 골라 주세요.'; r.cost.textContent = '–'; bad = true; continue; }
+      if (!ing) {
+        if (nm && canWrite && document.activeElement !== r.name) {
+          // 2026-12-15: 목록에 없는 재료(순살, 소스)를 넣으려고 메뉴와 식자재 화면을 10번 넘게 오간 사장님이 있었다.
+          // 이 자리에서 새 식자재로 등록하고, 적던 메뉴는 그대로 둔다.
+          fill(r.err, `'${nm}'은(는) 아직 내 식자재에 없어요. `,
+            h('button', { class: 'btn ghost sm m-newing', type: 'button', onclick: () => addIngredientFor(r, nm) }, icon('plus', 16), `'${nm}' 새 식자재로 추가`));
+        } else r.err.textContent = nm ? `'${nm}'은(는) 등록된 식자재가 아닙니다. 목록에서 골라 주세요.` : '재료 이름을 골라 주세요.';
+        r.cost.textContent = '–'; bad = true; continue;
+      }
       if (!(q > 0)) { r.cost.textContent = '–'; continue; }
       const f = UNIT[r.unit.value].f;
       if (ing.unit_price == null) {
@@ -331,6 +366,7 @@ export async function renderEditor(box, id) {
         h('a', { href: '#/invoice' }, '거래명세서를 올리면'), ' 단가가 채워지고, ', h('a', { href: '#/ingredients' }, '식자재 화면'), '에서 직접 넣을 수도 있습니다.');
     }
     estTools.hidden = !rows.some((r) => r.est);
+    paintPackWarn();
     paintDelivery(t);
     return bad;
   }
@@ -492,7 +528,7 @@ export async function renderEditor(box, id) {
       rowsBox,
       h('div', { style: 'margin-top:8px' }, h('button', { class: 'btn ghost sm', type: 'button', onclick: () => addRow().name.focus() }, icon('plus', 18), '재료 추가')),
       estTools,
-      h('div', { class: 'other' }, field('기타 원가 (원)', other, '소스·포장처럼 식자재 목록에 없는 비용. 한 그릇 기준.'))),
+      h('div', { class: 'other' }, field('기타 원가 (원)', other, '식자재 목록에 없는 비용(예: 소스 한 번 쓰는 값). 한 그릇 기준. 배달 용기, 봉투 값은 배달앱 수수료 설정의 포장, 용기비에 넣으세요.'), packWarn)),
     detail,
     deliverySec,
     h('div', { class: 'btn-row', style: 'margin-top:16px' }, save,

@@ -537,6 +537,7 @@ function openSizeDialog(menu) {
   const note = h('div', { class: 'form-err', role: 'alert', hidden: true });
   const SCALES = [1, 1.2, 1.5, 2, 3];
   let scaleTouched = false;
+  let priceWarned = false;
 
   const sizeChips = SIZE_GROUPS.map((g) => h('div', { class: 'chips', role: 'group', 'aria-label': '사이즈 고르기' },
     g.map((v) => h('button', { class: 'chip', type: 'button', 'data-size': v, onclick: () => { sizeIn.value = v; onSize(); } }, v))));
@@ -562,6 +563,7 @@ function openSizeDialog(menu) {
   // 영어 소문자는 다 적고 나면 대문자로 바꿔 보여 준다(치는 도중에 바꾸면 한글 조합이 깨질 수 있다)
   sizeIn.addEventListener('change', () => { sizeIn.value = sizeLabel(sizeIn.value); onSize(); });
   scaleIn.addEventListener('input', () => { scaleTouched = true; paint(); });
+  priceIn.addEventListener('input', () => { priceWarned = false; note.hidden = true; });
 
   function make() {
     const size = sizeLabel(sizeIn.value);
@@ -569,6 +571,13 @@ function openSizeDialog(menu) {
     const price = parseNum(priceIn.value);
     const problem = !size ? '사이즈를 고르거나 적어 주세요.' : !(scale > 0 && scale <= 20) ? '재료 양 배수를 확인해 주세요.' : !(price > 0) ? '새 판매가를 넣어 주세요.' : '';
     if (problem) { note.textContent = problem; note.hidden = false; return; }
+    // 이름만 바꾸고 가격은 그대로 둔 실수가 있었다(블루베리 바나나 L 7,000원). 재료가 늘었는데 값이 같거나 싸면 한 번 알린다.
+    if (scale > 1 && price <= (menu.price || 0) && !priceWarned) {
+      priceWarned = true;
+      note.textContent = `새 판매가가 '${menu.name}'(${n0(menu.price)}원)보다 비싸지 않아요. 맞으면 한 번 더 눌러 주세요.`;
+      note.hidden = false;
+      return;
+    }
     const base = { g: 'g', ml: 'ml', ea: '개' };
     const r2 = (v) => Math.round(v * 100) / 100;
     dlg.close();

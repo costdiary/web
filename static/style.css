@@ -233,7 +233,7 @@ img, svg { display: block; max-width: 100%; }
 .sheet-h h2 { font-family: var(--font-head); font-size: 1.0625rem; font-weight: 700; letter-spacing: -0.01em; }
 .sheet-h .sub { color: var(--ink-2); font-size: 0.8125rem; }
 .sheet-h .seg { margin-top: 0; } /* .seg는 보통 문단 아래에서 띄우려고 margin-top을 두지만, 제목 옆(.sheet-h)에선 필요 없음 */
-.page-h { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 0 14px; }
+.page-h { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 0 16px; }
 .page-h h1 { font-family: var(--font-head); font-size: 1.5rem; font-weight: 700; letter-spacing: -0.02em; }
 .page-h .sub { color: var(--ink-2); font-size: 0.875rem; font-weight: 400; margin-left: 6px; }
 .cols { display: grid; gap: 16px; align-items: start; }
@@ -321,7 +321,7 @@ a.row:hover, button.row:hover { background: var(--sheet-2); border-radius: var(-
 .btn.ghost:hover { background: var(--blue-soft); }
 .btn.danger { background: transparent; color: var(--red); border: 2px solid var(--red); }
 .btn.danger:hover { background: var(--red-soft); }
-.btn.sm { min-height: 36px; padding: 0 12px; font-size: 0.875rem; }
+.btn.sm { min-height: 40px; padding: 0 14px; font-size: 0.875rem; }
 .btn { transition: transform .1s ease-out; }
 .btn:active { transform: scale(0.96); }
 .btn.block { width: 100%; }
@@ -337,7 +337,7 @@ a.row:hover, button.row:hover { background: var(--sheet-2); border-radius: var(-
 .icon-btn:hover { background: var(--sheet-2); color: var(--ink); }
 .link-btn { background: none; border: 0; padding: 0; color: var(--blue); text-decoration: underline; text-underline-offset: 3px; font-weight: 600; }
 
-.field { display: grid; gap: 6px; margin-bottom: 14px; }
+.field { display: grid; gap: 6px; margin-bottom: 20px; }
 .field > label, .lbl { font-size: 0.875rem; font-weight: 700; }
 .hint { color: var(--ink-2); font-size: 0.8125rem; line-height: 1.45; }
 .input, .select, .textarea {
@@ -373,7 +373,7 @@ a.row:hover, button.row:hover { background: var(--sheet-2); border-radius: var(-
 .search .input { padding-left: 38px; }
 .search svg { position: absolute; left: 11px; top: 11px; color: var(--ink-3); pointer-events: none; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 4px; }
-.chip { min-height: 34px; padding: 0 12px; border: 1px solid var(--rule-2); border-radius: 999px; background: var(--sheet); font-size: 0.875rem; }
+.chip { position: relative; min-height: 38px; padding: 0 14px; border: 1px solid var(--rule-2); border-radius: 999px; background: var(--sheet); font-size: 0.875rem; }
 .chip[aria-pressed="true"] { background: var(--btn); border-color: var(--btn); color: #fff; font-weight: 700; }
 
 /* ------------------------------------------------------------ 대화상자 */
@@ -1993,7 +1993,7 @@ a.dm-stat:active { transform: scale(0.98); }
 .main h2 { font-family: var(--font-head); }
 .main .sheet > h2 { font-size: 1.0625rem; font-weight: 700; letter-spacing: -0.01em; margin-bottom: 8px; }
 
-.btn-row.tight { gap: 4px; align-items: center; flex-wrap: nowrap; }
+.btn-row.tight { gap: 8px; align-items: center; flex-wrap: nowrap; }
 
 /* 알림 목록 */
 .notif-filter { margin: 0 0 14px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
@@ -2548,8 +2548,8 @@ a.id-term-name:hover { text-decoration: underline; }
 .ad-act-u { font-weight: 600; }
 
 /* 홈(2026-12-09 단순하게): 지금 할 일 하나 → 원가율 → 확인해 볼 것 한 줄씩 */
-.home { display: grid; gap: 14px; max-width: 760px; }
-.home-task { border-left: 6px solid var(--btn); }
+.home { display: grid; gap: 16px; max-width: 760px; }
+.home-task { border-left: 6px solid var(--btn); padding-left: 13px; } /* 두꺼운 띠만큼 안쪽을 줄여 다른 카드와 글자 시작선을 맞춤 */
 .home-task.is-warn { border-left-color: var(--amber); }
 .home-task.is-bad { border-left-color: var(--red); }
 .home-task.is-good { border-left-color: var(--green-bar); }
@@ -2595,3 +2595,8 @@ a.id-term-name:hover { text-decoration: underline; }
 .input.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.8125rem; }
 .ak-warn { margin-bottom: 14px; padding: 10px 12px; border-radius: var(--r); background: var(--blue-soft); color: var(--blue-2); font-weight: 600; font-size: 0.9375rem; }
 .ak-say { white-space: pre-wrap; margin: 0; padding: 10px 12px; border-radius: var(--r); background: var(--sheet-2); border: 1px solid var(--rule); font: inherit; font-size: 0.875rem; line-height: 1.6; }
+
+/* 2026-12-15 누르는 범위: 겉모습은 그대로 두고, 작은 버튼, 칩, 글 링크의 누르는 범위만 위아래로 넓힌다(손가락 기준 약 48px). */
+.btn.sm, .chip { position: relative; }
+.btn.sm::after, .chip::after { content: ""; position: absolute; inset: -4px 0; }
+.link-btn, .sheet-h > a.small { display: inline-block; padding: 12px 2px; margin: -12px -2px; }

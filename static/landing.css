@@ -253,9 +253,9 @@
 @media (min-width: 760px) { .lp-panel { padding: 28px; } }
 .lp-panel .lp-kv { margin: 0; }
 
-.lp-seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.lp-seg { display: flex; flex-wrap: wrap; gap: 8px; }
 .lp-seg.is-center { justify-content: center; margin-bottom: 32px; }
-.lp-seg button { min-height: 40px; padding: 0 14px; border: 1px solid var(--rule-2); border-radius: 999px; background: var(--sheet); color: var(--ink-2); font: inherit; font-size: 0.9375rem; font-weight: 700; cursor: pointer; transition: background-color 160ms, color 160ms, border-color 160ms, transform 160ms var(--ease); }
+.lp-seg button { min-height: 44px; padding: 0 16px; border: 1px solid var(--rule-2); border-radius: 999px; background: var(--sheet); color: var(--ink-2); font: inherit; font-size: 0.9375rem; font-weight: 700; cursor: pointer; transition: background-color 160ms, color 160ms, border-color 160ms, transform 160ms var(--ease); }
 .lp-seg button:hover { border-color: var(--blue); color: var(--blue); }
 .lp-seg button[aria-checked="true"] { background: var(--ink); border-color: var(--ink); color: var(--sheet); }
 .lp-seg button:active { transform: scale(0.97); }

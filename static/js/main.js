@@ -1,5 +1,5 @@
 /* 앱 시작: 로그인 확인 → 소개 화면 또는 앱 틀 + 화면 전환 */
-import { h, $, api, app, bus, refreshMe, icon, toast, errMsg, ApiError, openDialog, invoiceEntry } from './core.js';
+import { h, $, api, app, bus, refreshMe, icon, toast, errMsg, ApiError, openDialog, confirmDialog, invoiceEntry } from './core.js';
 import { skeleton, emptyBlock } from './ui.js';
 import { renderLanding } from './landing.js?v=31';
 import * as dashboard from './dashboard.js';
@@ -149,6 +149,8 @@ async function route() {
   const r = routes.find((x) => x.re.test(hash)) || routes[0];
   const m = hash.match(r.re) || [];
   const mine = ++token;
+  app.leaveGuard = null; // 새 화면이 필요하면 다시 건다(메뉴 편집 화면)
+  shownHash = location.hash;
   for (const d of document.querySelectorAll('dialog[open]')) d.close();
   document.title = `${r.title} · 원가다이어리`;
   gaPage(hash, document.title);
@@ -269,7 +271,30 @@ function leaveApp(message) {
   if (message) toast(message, 'err');
 }
 
-window.addEventListener('hashchange', () => { if (app.me) route(); });
+/* 저장 안 한 내용이 있는 화면(app.leaveGuard()가 true)에서 다른 화면으로 가려 하면 한 번 묻는다.
+   2026-12-15: 새 메뉴에 재료를 넣다가 저장 안 하고 '메뉴 목록'을 눌러 처음부터 다시 만든 사장님이 있었다. */
+let shownHash = location.hash;
+window.addEventListener('hashchange', async () => {
+  if (!app.me) return;
+  const want = location.hash;
+  if (want !== shownHash && app.leaveGuard && app.leaveGuard()) {
+    history.replaceState(null, '', shownHash || location.pathname); // 묻는 동안은 원래 화면 주소로 둔다
+    const ok = await confirmDialog({
+      title: '저장하지 않았어요',
+      message: '이 화면에서 넣은 내용이 아직 저장되지 않았어요. 저장하지 않고 나가면 지금 넣은 내용은 사라져요.',
+      confirmText: '저장 안 하고 나가기',
+      danger: true,
+    });
+    if (!ok) return;
+    app.leaveGuard = null;
+    location.hash = want; // 다시 hashchange가 나서 그 화면으로 간다
+    return;
+  }
+  route();
+});
+window.addEventListener('beforeunload', (e) => {
+  if (app.me && app.leaveGuard && app.leaveGuard()) { e.preventDefault(); e.returnValue = ''; }
+});
 bus.addEventListener('refresh-route', () => { if (app.me) route(); });
 bus.addEventListener('logged-out', () => leaveApp());
 bus.addEventListener('auth-lost', () => { if (app.me) leaveApp('로그인이 만료되었습니다. 다시 로그인해 주세요.'); });

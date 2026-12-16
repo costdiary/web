@@ -1,11 +1,12 @@
 /* 메뉴: 목록(원가율 순)과 편집(재료·양 입력 → 원가율·권장 판매가·배달앱 손익 즉시 계산) */
 import {
   h, api, app, field, numInput, selectOf, parseNum, n0, n1, n3, nT, confirmDialog, busy, toast, errMsg,
-  UNIT, UI_UNITS, ALL_UNITS, icon, go, refreshRoute, fill,
+  UNIT, UI_UNITS, ALL_UNITS, icon, go, refreshRoute, fill, openDialog,
 } from './core.js';
 import { marginBar, stamp, num, emptyBlock, stmt, sgn, localSuggest } from './ui.js';
 import { menuTotals, channelResult, flatChannel, effUnitCost } from './calc.js';
 import { menuTabs } from './menutabs.js';
+import { SIZE_GROUPS, sizeLabel, sizedName, suggestScale, sameNameMenus } from './menusize.js';
 
 /* 메뉴 추천(ideas.js)에서 '이 메뉴 만들어 보기'를 누르면 새 메뉴 화면을 이 값으로 미리 채워 연다. */
 let draft = null;
@@ -93,11 +94,13 @@ export async function renderList(box) {
 /* ------------------------------------------------------------ 편집 */
 
 export async function renderEditor(box, id) {
-  const [ingRes, menuRes, chRes] = await Promise.all([
+  const [ingRes, menuRes, chRes, allRes] = await Promise.all([
     api('/api/ingredients'),
     id ? api(`/api/menus/${id}`) : Promise.resolve(null),
     api('/api/channels'),
+    api('/api/menus').catch(() => ({ items: [] })), // 이름이 겹치는 메뉴를 알려 주는 데만 쓴다
   ]);
+  const others = allRes.items.map((m) => ({ id: m.id, name: m.name }));
   const ings = ingRes.items;
   const byName = new Map(ings.map((i) => [i.name, i]));
   const menu = menuRes?.item ?? null;
@@ -109,6 +112,8 @@ export async function renderEditor(box, id) {
 
   const ingNames = ings.map((i) => i.name);
   const err = h('div', { class: 'form-err', role: 'alert', hidden: true });
+  let saved = false; // 저장했으면 나갈 때 묻지 않는다
+  const sizeDraft = fromIdea?.kind === 'size' ? fromIdea : null;
   const name = h('input', { class: 'input', type: 'text', maxLength: 60, autocomplete: 'off', value: menu?.name ?? fromIdea?.name ?? '', placeholder: '예: 제육볶음' });
   const price = numInput({ value: menu ? n3(menu.price) : fromIdea?.price ? n3(fromIdea.price) : '', placeholder: '예: 9,500' });
   const deliveryPrice = numInput({ value: menu?.delivery_price ? n3(menu.delivery_price) : '', placeholder: '비워 두면 매장 판매가' });
@@ -423,14 +428,31 @@ export async function renderEditor(box, id) {
     };
     const problem = !body.name ? '메뉴 이름을 입력해 주세요.' : !(body.price > 0) ? '판매가를 입력해 주세요.' : '';
     if (problem) { err.textContent = problem; err.hidden = false; (body.name ? price : name).focus(); return; }
+    // 띄어쓰기나 '주스/쥬스'만 다른 같은 이름이 이미 있으면 한 번 묻는다(같은 메뉴를 두 번 만드는 일이 잦았다)
+    const twins = sameNameMenus(body.name, others, menu?.id ?? null);
+    if (twins.length && body.name !== menu?.name) {
+      const ok = await confirmDialog({
+        title: '비슷한 이름의 메뉴가 있어요',
+        message: `이미 '${twins.map((m) => m.name).join("', '")}' 메뉴가 있어요. 띄어쓰기나 표기만 다른 같은 이름이에요. 사이즈가 다른 메뉴라면 이름 뒤에 사이즈(예: L)를 붙여 주세요. 그래도 '${body.name}'(으)로 저장할까요?`,
+        confirmText: '그대로 저장',
+      });
+      if (!ok) { name.focus(); return; }
+    }
     await busy(save, async () => {
       let res;
       try {
         res = await api(menu ? `/api/menus/${menu.id}` : '/api/menus', { method: menu ? 'PUT' : 'POST', body });
       } catch (e) { err.textContent = errMsg(e); err.hidden = false; err.scrollIntoView({ block: 'center' }); return; }
       toast('저장했습니다.');
+      saved = true;
       if (menu) refreshRoute(); else go(`#/menus/${res.item.id}`);
     });
+  }
+
+  /* ----- 사이즈 추가: 이 메뉴를 바탕으로 이름 뒤에 사이즈를 붙이고, 재료 양을 늘린 새 메뉴를 만든다 ----- */
+  function onAddSize() {
+    if (isDirty()) { toast('바뀐 내용을 먼저 저장한 뒤 사이즈를 추가해 주세요.', 'err'); return; }
+    openSizeDialog(menu);
   }
 
   async function onDuplicate(ev) {
@@ -478,15 +500,118 @@ export async function renderEditor(box, id) {
       menu ? h('button', { class: 'btn danger', type: 'button', disabled: !canWrite, onclick: onDelete }, '삭제') : null),
     !canWrite ? h('p', { class: 'hint', style: 'margin-top:10px' }, '지금은 수정할 수 없습니다.') : null);
 
+  const back = sizeDraft ? [`#/menus/${sizeDraft.baseId}`, sizeDraft.baseName] : fromIdea ? ['#/menus/ideas', '메뉴 추천'] : ['#/menus', '메뉴 목록'];
   box.append(...[
     h('div', { class: 'page-h' },
-      h('a', { class: 'btn ghost sm', href: fromIdea ? '#/menus/ideas' : '#/menus' }, icon('back', 18), fromIdea ? '메뉴 추천' : '메뉴 목록'),
-      h('h1', { style: 'font-size:1.125rem' }, menu ? '메뉴 수정' : '새 메뉴')),
-    fromIdea ? h('div', { class: 'banner info', role: 'status' }, icon('spark', 20), h('div', null,
+      h('a', { class: 'btn ghost sm', href: back[0] }, icon('back', 18), back[1]),
+      h('h1', { style: 'font-size:1.125rem' }, menu ? '메뉴 수정' : sizeDraft ? '새 사이즈' : '새 메뉴'),
+      menu && canWrite ? h('div', { class: 'btn-row' },
+        h('button', { class: 'btn sm', type: 'button', onclick: onAddSize }, icon('plus', 18), '사이즈 추가')) : null),
+    sizeDraft ? h('div', { class: 'banner info', role: 'status' }, icon('spark', 20), h('div', null,
+      h('b', null, `'${sizeDraft.baseName}'에서 ${sizeDraft.size} 사이즈를 만들고 있어요. `),
+      sizeDraft.scale !== 1 ? `재료 양은 ${nT(sizeDraft.scale)}배로 늘려 두었어요${sizeDraft.keptEa ? '(컵처럼 개로 세는 재료는 그대로)' : ''}. ` : '재료 양은 원래 메뉴와 같아요. ',
+      '실제로 들어가는 양에 맞게 재료마다 고친 뒤 저장하면 새 메뉴로 생겨요. 원래 메뉴는 그대로예요.')) : null,
+    fromIdea && !sizeDraft ? h('div', { class: 'banner info', role: 'status' }, icon('spark', 20), h('div', null,
       h('b', null, `추천 메뉴 '${fromIdea.from}'에서 가져왔어요. `),
       '재료 양과 판매가는 보통 1인분 어림값이니 실제로 재 보고 고쳐 주세요.',
       fromIdea.missing?.length ? h('p', { class: 'small', style: 'margin-top:4px' }, `아직 식자재에 없는 재료(${fromIdea.missing.join(', ')})는 빠져 있어요. `, h('a', { href: '#/ingredients' }, '식자재에 먼저 추가'), '하면 재료 목록에서 고를 수 있어요.') : null)) : null,
     form].filter(Boolean)); // 그냥 append 하면 null 이 'null' 글자로 찍힌다
   recalc();
-  if (!menu && !fromIdea) findIn.focus();
+  // 저장 안 한 채 다른 화면으로 가려 하면 묻는다(main.js). 사이즈·추천에서 미리 채운 새 메뉴는 처음부터 저장 전 상태다.
+  const snap = () => JSON.stringify([name.value, price.value, deliveryPrice.value, category.value, note.value, other.value,
+    rows.map((r) => [r.name.value, r.qty.value, r.unit.value])]);
+  const first = snap();
+  app.leaveGuard = isDirty;
+  function isDirty() { return canWrite && !saved && (!!fromIdea || snap() !== first); }
+  if (sizeDraft) price.focus();
+  else if (!menu && !fromIdea) findIn.focus();
+}
+
+/* 사이즈 고르기 창: 소/중/대, S/M/L/XL, 1인분/2인분/3인분 중 고르거나 직접 적는다.
+   재료 양에 곱할 배수와 새 판매가를 정하면, 원래 메뉴를 바탕으로 채운 새 메뉴 화면을 연다(저장은 거기서). */
+function openSizeDialog(menu) {
+  const sizeIn = h('input', { class: 'input', type: 'text', maxLength: 20, autocomplete: 'off', placeholder: '직접 적기 (예: 곱빼기, 500ml)', 'aria-label': '사이즈' });
+  const scaleIn = numInput({ value: '1', 'aria-label': '재료 양 배수' });
+  const priceIn = numInput({ value: menu.price ? n3(menu.price) : '', placeholder: '예: 8,000', 'aria-label': '새 판매가' });
+  const preview = h('p', { class: 'small', 'aria-live': 'polite' });
+  const note = h('div', { class: 'form-err', role: 'alert', hidden: true });
+  const SCALES = [1, 1.2, 1.5, 2, 3];
+  let scaleTouched = false;
+  let priceWarned = false;
+
+  const sizeChips = SIZE_GROUPS.map((g) => h('div', { class: 'chips', role: 'group', 'aria-label': '사이즈 고르기' },
+    g.map((v) => h('button', { class: 'chip', type: 'button', 'data-size': v, onclick: () => { sizeIn.value = v; onSize(); } }, v))));
+  const scaleChips = h('div', { class: 'chips', role: 'group', 'aria-label': '재료 양' },
+    SCALES.map((v) => h('button', { class: 'chip', type: 'button', 'data-scale': String(v), onclick: () => { scaleTouched = true; scaleIn.value = nT(v); paint(); } }, v === 1 ? '그대로' : `${nT(v)}배`)));
+
+  function paint() {
+    const s = sizeLabel(sizeIn.value);
+    for (const b of dlg.el.querySelectorAll('[data-size]')) b.setAttribute('aria-pressed', String(b.dataset.size === s));
+    const k = parseNum(scaleIn.value);
+    for (const b of dlg.el.querySelectorAll('[data-scale]')) b.setAttribute('aria-pressed', String(Number(b.dataset.scale) === k));
+    fill(preview, s ? ['새 메뉴 이름: ', h('b', null, sizedName(menu.name, s))] : '사이즈를 고르거나 적어 주세요.');
+  }
+  function onSize() {
+    const s = sizeLabel(sizeIn.value);
+    if (!scaleTouched) {
+      const k = suggestScale(menu.name, s);
+      scaleIn.value = nT(k || 1);
+    }
+    paint();
+  }
+  sizeIn.addEventListener('input', onSize);
+  // 영어 소문자는 다 적고 나면 대문자로 바꿔 보여 준다(치는 도중에 바꾸면 한글 조합이 깨질 수 있다)
+  sizeIn.addEventListener('change', () => { sizeIn.value = sizeLabel(sizeIn.value); onSize(); });
+  scaleIn.addEventListener('input', () => { scaleTouched = true; paint(); });
+  priceIn.addEventListener('input', () => { priceWarned = false; note.hidden = true; });
+
+  function make() {
+    const size = sizeLabel(sizeIn.value);
+    const scale = parseNum(scaleIn.value);
+    const price = parseNum(priceIn.value);
+    const problem = !size ? '사이즈를 고르거나 적어 주세요.' : !(scale > 0 && scale <= 20) ? '재료 양 배수를 확인해 주세요.' : !(price > 0) ? '새 판매가를 넣어 주세요.' : '';
+    if (problem) { note.textContent = problem; note.hidden = false; return; }
+    // 이름만 바꾸고 가격은 그대로 둔 실수가 있었다(블루베리 바나나 L 7,000원). 재료가 늘었는데 값이 같거나 싸면 한 번 알린다.
+    if (scale > 1 && price <= (menu.price || 0) && !priceWarned) {
+      priceWarned = true;
+      note.textContent = `새 판매가가 '${menu.name}'(${n0(menu.price)}원)보다 비싸지 않아요. 맞으면 한 번 더 눌러 주세요.`;
+      note.hidden = false;
+      return;
+    }
+    const base = { g: 'g', ml: 'ml', ea: '개' };
+    const r2 = (v) => Math.round(v * 100) / 100;
+    dlg.close();
+    openDraft({
+      kind: 'size', size, scale, baseId: menu.id, baseName: menu.name,
+      name: sizedName(menu.name, size), price, category: menu.category, note: menu.note,
+      // 컵, 빨대처럼 개로 세는 재료는 1.5배 같은 배수로 늘리면 1.5개가 되니, 2배, 3배처럼 딱 떨어질 때만 늘린다
+      keptEa: !Number.isInteger(scale) && menu.lines.some((l) => l.kind === 'ea'),
+      lines: menu.lines.map((l) => ({
+        name: l.name, qty: r2(l.qty_base * (l.kind === 'ea' && !Number.isInteger(scale) ? 1 : scale)), unit: base[l.kind] || l.unit, estimated: l.estimated,
+        qty_low: l.qty_low_base != null ? r2(l.qty_low_base * scale) : null,
+        qty_high: l.qty_high_base != null ? r2(l.qty_high_base * scale) : null,
+      })),
+    });
+  }
+
+  const body = h('div', null,
+    h('p', { class: 'small muted', style: 'margin-bottom:10px' }, `'${menu.name}'의 재료를 그대로 가져와 사이즈만 다른 새 메뉴를 만들어요. 원래 메뉴는 바뀌지 않아요.`),
+    h('h3', { class: 'small', style: 'margin:6px 0' }, '1. 사이즈'),
+    ...sizeChips.map((c) => (c.style.marginBottom = '6px', c)),
+    sizeIn,
+    h('p', { class: 'xs muted', style: 'margin-top:4px' }, '영어는 대문자로 바꿔 드려요. 예: xl → XL'),
+    h('h3', { class: 'small', style: 'margin:14px 0 6px' }, '2. 재료 양'),
+    scaleChips,
+    h('div', { style: 'display:flex;align-items:center;gap:6px;margin-top:6px' }, scaleIn, h('span', null, '배')),
+    h('p', { class: 'xs muted', style: 'margin-top:4px' }, '모든 재료 양에 곱해요. 다음 화면에서 재료마다 따로 고칠 수 있어요.'),
+    h('h3', { class: 'small', style: 'margin:14px 0 6px' }, '3. 새 판매가 (원)'),
+    priceIn,
+    h('div', { style: 'margin-top:14px' }, preview),
+    note,
+    h('div', { class: 'btn-row', style: 'margin-top:12px' },
+      h('button', { class: 'btn', type: 'button', onclick: make }, '새 메뉴로 만들기'),
+      h('button', { class: 'btn ghost', type: 'button', onclick: () => dlg.close() }, '취소')));
+  const dlg = openDialog({ title: '사이즈 추가', content: body });
+  paint();
+  setTimeout(() => sizeIn.focus(), 30);
 }

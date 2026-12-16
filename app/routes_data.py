@@ -251,7 +251,8 @@ def update_ingredient(iid: int, body: IngredientIn, user: dict = Depends(writabl
             if kind_changed:  # 단위 종류가 달라지면 예전 이력과 비교할 수 없으므로 비웁니다.
                 db.execute("DELETE FROM price_history WHERE ingredient_id = ?", (iid,))
                 ing = dict(ing, unit_price=None)
-            services.apply_price(db, uid, ing, body.pack_size, unit, body.pack_price, "manual")
+            services.apply_price(db, uid, ing, body.pack_size, unit, body.pack_price, "manual",
+                                 correct=body.correction and not kind_changed)
             # 원산지·등급을 이번에 채웠고 확신 있는 추천이 있으면 바로 표준 품목에 연결하고,
             # 이미 매핑돼 있던 식자재라면(원산지·등급·이름이 바뀌었을 수 있으니) 수요 신호를
             # 다시 계산해 둔다 — 도매마켓 쪽 정보가 식자재 쪽 수정을 그대로 따라가도록.

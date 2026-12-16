@@ -20,6 +20,10 @@ export async function render(box) {
     stage);
 
   const S = { file: null, parsed: null, si: 0, kind: 'ingredients', headerRow: 1, mapping: {}, onConflict: 'update', paste: '', fillBasic: true };
+  // 식자재, 단가 넣기 화면의 '목록 붙여넣기'에서 넘어오면 그 글로 바로 읽는다.
+  let handed = '';
+  try { handed = sessionStorage.getItem('cd-imp-paste') || ''; sessionStorage.removeItem('cd-imp-paste'); } catch { /* 빈 칸으로 시작 */ }
+  if (handed) S.paste = handed;
   // AI 비서에게 맡길 때 사장님이 복사해 보낼 한마디(/ai 안내와 같은 내용)
   const AI_SAY = '원가다이어리(mycostdiary.com)에 내 식자재랑 메뉴 넣어줘. 방법은 https://mycostdiary.com/ai 에 있어. 그대로 따라 해.\n'
     + '(여기에 산 식자재와 가격, 파는 메뉴와 판매가를 말로 적어 주세요. 예: 양파 15kg 18,000원, 제육볶음 9,000원)';
@@ -48,6 +52,7 @@ export async function render(box) {
       placeholder: '[식자재]\n식자재,규격 수량,규격 단위,구매가\n양파,15,kg,18000\n\n[메뉴]\n메뉴,판매가,재료,사용량,단위\n제육볶음,9000,양파,60,g\n김치찌개,9000,,,',
     });
     pasteBox.value = S.paste;
+    if (handed) { handed = ''; setTimeout(() => readPaste(), 0); }
     const readPaste = () => {
       const text = pasteBox.value.trim();
       if (!text) { toast('붙여넣을 글을 먼저 넣어 주세요.', 'err'); pasteBox.focus(); return; }

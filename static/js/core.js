@@ -448,6 +448,16 @@ export function confirmDialog({ title, message, confirmText = '확인', danger =
   });
 }
 
+/* 고르는 창: 버튼 여러 개 중 하나. 닫으면 null. choices = [{ text, value, primary }] */
+export function choiceDialog({ title, message, choices }) {
+  return new Promise((resolve) => {
+    let answer = null;
+    const btns = choices.map((c) => h('button', { class: `btn${c.primary ? '' : ' ghost'}`, type: 'button', onclick: () => { answer = c.value; d.close(); } }, c.text));
+    const body = h('div', null, h('p', { style: 'margin-bottom:16px' }, message), h('div', { class: 'btn-row' }, ...btns));
+    const d = openDialog({ title, content: body, onClose: () => resolve(answer) });
+  });
+}
+
 export function toast(msg, kind = '') {
   const box = document.getElementById('toasts');
   const t = h('div', { class: `toast ${kind}` }, msg);

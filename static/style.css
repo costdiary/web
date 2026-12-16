@@ -2600,3 +2600,23 @@ a.id-term-name:hover { text-decoration: underline; }
 .btn.sm, .chip { position: relative; }
 .btn.sm::after, .chip::after { content: ""; position: absolute; inset: -4px 0; }
 .link-btn, .sheet-h > a.small { display: inline-block; padding: 12px 2px; margin: -12px -2px; }
+
+/* 2026-12-16 숨 쉴 틈: 카드 안쪽, 목록 줄, 묶음 사이를 눈에 띄게 넓힌다(숫자보다 보기 좋은 쪽 우선). */
+.sheet { padding: 20px; }
+@media (min-width: 720px) { .sheet { padding: 24px; } }
+.sheet + .sheet, .stack > * + * { margin-top: 20px; }
+.home { gap: 20px; }
+.home > .sheet + .sheet { margin-top: 0; }
+.home-task { padding-left: 15px; }
+@media (min-width: 720px) { .home-task { padding-left: 19px; } }
+.sheet-h { margin-bottom: 12px; }
+.main .sheet > h2 { margin-bottom: 12px; }
+.page-h { margin-bottom: 20px; }
+.chips { margin: 12px 0 8px; }
+.row { padding: 16px 0; gap: 4px 16px; }
+.row-end { gap: 4px; }
+.row-wide { margin-top: 8px; }
+.row-wide > .mbar-wrap + *, .row-wide > .mbar + * { margin-top: 8px; }
+.home-status-h { gap: 8px; flex-wrap: nowrap; }
+.home-status-h h2 { min-width: 0; }
+@media (max-width: 400px) { .home-status-h h2 { font-size: 1.375rem; } .home-big .n { font-size: 1.875rem; } }

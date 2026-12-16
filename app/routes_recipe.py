@@ -423,6 +423,9 @@ def _confirm(body: RecipeConfirmIn, user: dict, db):
                 created += 1
                 if pack_unit:
                     services.apply_price(db, uid, ing, ln.pack_size, pack_unit, ln.pack_price, "manual", ts=now_iso())
+            elif pack_unit and ing["unit_price"] is None:
+                # 이미 있지만 단가가 없던 식자재에 산 가격을 적었으면 그 값을 넣는다(전에는 조용히 버려졌다).
+                services.apply_price(db, uid, ing, ln.pack_size, pack_unit, ln.pack_price, "manual", ts=now_iso())
             services.save_alias(db, uid, ln.alias or ln.name, ing["id"])
             items.append(MenuItemIn(ingredient_id=ing["id"], qty=ln.qty, unit=unit, estimated=ln.estimated,
                                     qty_low=ln.qty_low, qty_high=ln.qty_high))

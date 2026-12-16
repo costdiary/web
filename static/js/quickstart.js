@@ -2,7 +2,9 @@
    빈 가게도 한 화면에서 끝나게 한다: 메뉴 이름 찾기 → 필요한 재료와 1인분 양이 채워짐 →
    재료마다 "얼마에 얼마나 샀는지"만 적기 → 판매가 → 한 그릇 재료비와 남는 돈이 바로 보임 → 저장.
    저장은 /api/recipe/confirm 하나로 식자재(첫 가격 포함)와 메뉴를 함께 만든다. */
-import { h, api, app, numInput, selectOf, parseNum, n0, nT, busy, toast, errMsg, go, fill, UI_UNITS } from './core.js';
+import { h, api, app, numInput, selectOf, parseNum, n0, nT, nPrice, busy, toast, errMsg, go, fill, UI_UNITS } from './core.js';
+import { effUnitCost } from './calc.js';
+import { localSuggest } from './ui.js';
 
 const BASE = { g: 1, kg: 1000, ml: 1, L: 1000, 개: 1 };
 const KIND_OF = { g: 'g', kg: 'g', ml: 'ml', L: 'ml', 개: 'ea' };
@@ -10,29 +12,39 @@ const PACK_DEFAULT = { g: [1, 'kg'], ml: [1, 'L'], ea: [1, '개'] };
 const QTY_UNIT = { g: 'g', ml: 'ml', ea: '개' };
 export const QUICK_MENUS = ['김치찌개', '제육볶음', '된장찌개', '떡볶이', '돈까스', '김밥', '비빔밥', '짜장면'];
 
-export function render(box) {
+const DISP = { g: ['kg', 1000], ml: ['L', 1000], ea: ['개', 1] };
+
+export async function render(box) {
   const canWrite = app.me.plan.writable;
   let tpl = null;
   let lines = [];
   let saveKey = '';
+  let saved = false;
+  // 이미 넣어 둔 식자재는 그 단가로 바로 계산한다(산 가격을 다시 적지 않게).
+  const mine = await api('/api/ingredients').then((r) => r.items).catch(() => []);
+  const mineById = new Map(mine.map((i) => [i.id, i]));
+  const mineByName = new Map(mine.map((i) => [i.name, i]));
 
   const findIn = h('input', { class: 'input', type: 'search', maxLength: 60, autocomplete: 'off', placeholder: '예: 김치찌개, 제육볶음, 떡볶이', 'aria-label': '메뉴 이름' });
   const findList = h('div', { class: 'find-list', role: 'list' });
   const step2 = h('div', { hidden: true });
+  const blankRow = h('div');
   let seq = 0;
   let timer;
 
   async function search() {
     const my = ++seq;
     const q = findIn.value.trim();
-    if (!q) { fill(findList); return; }
+    if (!q) { fill(findList); fill(blankRow); return; }
     let res;
     try { res = await api(`/api/recipe/search?q=${encodeURIComponent(q)}`); } catch (e) { if (my === seq) fill(findList, h('p', { class: 'small muted' }, errMsg(e))); return; }
     if (my !== seq) return;
     fill(findList, ...(res.items.length
       ? res.items.slice(0, 6).map((it) => h('button', { class: 'find-item', type: 'button', role: 'listitem', disabled: !canWrite, onclick: (ev) => pick(it, ev.currentTarget) },
         h('b', null, it.name), h('span', { class: 'xs muted' }, it.count ? `재료 ${it.count}가지` : it.source)))
-      : [h('p', { class: 'small muted' }, '맞는 메뉴를 못 찾았어요. 비슷한 이름으로 찾아보거나, ', h('a', { href: '#/menus/new' }, '재료를 직접 넣어 만들어'), ' 주세요.')]));
+      : [h('p', { class: 'small muted' }, '맞는 메뉴를 못 찾았어요. 비슷한 이름으로 찾아보거나, 이 이름으로 빈 메뉴를 만들어 재료를 하나씩 넣어 주세요.')]));
+    // 2026-12-15: 음료처럼 기본 레시피에 없는 메뉴는 여기서 막혀 그냥 나갔다. 찾은 게 있어도 내 메뉴가 아닐 수 있으니 늘 둔다.
+    fill(blankRow, h('button', { class: 'btn ghost sm qs-blank', type: 'button', disabled: !canWrite, onclick: () => startBlank(q) }, `'${q}' 이름으로 빈 메뉴 만들기`));
   }
   findIn.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(search, 200); });
   // 무엇을 쳐야 할지 몰라 멈추지 않게, 많이 파는 메뉴는 한 번에 눌러 시작한다(홈의 메뉴 버튼과 같은 목록)
@@ -54,6 +66,7 @@ export function render(box) {
     saveKey = `qs-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     lines = t.lines.map(lineRow);
     fill(findList);
+    fill(blankRow);
     quick.hidden = true;
     findIn.value = t.name;
     drawStep2();
@@ -61,12 +74,27 @@ export function render(box) {
     step2.scrollIntoView({ block: 'start', behavior: 'smooth' });
   }
 
-  /* 재료 한 줄: 1인분 양(고칠 수 있음) + 산 양·단위·가격. 가격을 비우면 원가에서 빠진다. */
+  function startBlank(q) {
+    tpl = { name: q.slice(0, 60), category: '', lines: [] };
+    saveKey = `qs-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    lines = [];
+    fill(findList);
+    fill(blankRow);
+    quick.hidden = true;
+    findIn.value = tpl.name;
+    drawStep2();
+    step2.hidden = false;
+    addName.focus();
+  }
+
+  /* 재료 한 줄: 1인분 양(고칠 수 있음) + 산 양·단위·가격. 가격을 비우면 원가에서 빠진다.
+     이미 단가가 있는 내 식자재면 산 가격 칸 대신 그 단가로 계산한다. */
   function lineRow(l) {
     const kind = l.kind || KIND_OF[l.unit] || 'g';
     const [ps, pu] = PACK_DEFAULT[kind];
-    const row = { l, kind, on: true };
-    row.qty = numInput({ value: nT(l.qty), 'aria-label': `${l.name} 1인분 양` });
+    const own = (l.match && mineById.get(l.match.id)) || mineByName.get(l.name) || null;
+    const row = { l, kind, on: true, own: own && own.kind === kind && own.unit_price != null ? own : null };
+    row.qty = numInput({ value: l.qty != null ? nT(l.qty) : '', placeholder: '양', 'aria-label': `${l.name} 1인분 양` });
     row.packSize = numInput({ value: String(ps), 'aria-label': `${l.name} 산 양` });
     row.packUnit = selectOf(UI_UNITS[kind], pu, { 'aria-label': `${l.name} 산 단위` });
     row.price = numInput({ placeholder: '산 가격', 'aria-label': `${l.name} 산 가격(원)` });
@@ -76,9 +104,11 @@ export function render(box) {
       h('div', { class: 'qs-line-h' }, h('b', null, l.name), row.cost, drop),
       h('div', { class: 'qs-buy' },
         h('span', { class: 'qs-lab' }, '1인분'), row.qty, h('span', { class: 'qs-u' }, QTY_UNIT[kind])),
-      h('div', { class: 'qs-buy' },
-        h('span', { class: 'qs-lab' }, '산 것'), row.packSize, row.packUnit, h('span', { class: 'qs-u' }, '에'),
-        row.price, h('span', { class: 'qs-u' }, '원')));
+      row.own
+        ? h('p', { class: 'xs muted qs-own' }, `내 식자재 단가 ${nPrice(row.own.display_price)}원/${row.own.display_unit}로 계산해요.`)
+        : h('div', { class: 'qs-buy' },
+          h('span', { class: 'qs-lab' }, '산 것'), row.packSize, row.packUnit, h('span', { class: 'qs-u' }, '에'),
+          row.price, h('span', { class: 'qs-u' }, '원')));
     drop.addEventListener('click', () => {
       row.on = !row.on;
       row.el.classList.toggle('is-off', !row.on);
@@ -93,6 +123,7 @@ export function render(box) {
 
   function lineCost(r) {
     const qty = parseNum(r.qty.value);
+    if (r.own) return qty > 0 ? qty * effUnitCost(r.own.unit_price, r.own.yield_pct) : null;
     const size = parseNum(r.packSize.value);
     const price = parseNum(r.price.value);
     if (!(qty > 0 && size > 0 && price > 0)) return null;
@@ -103,6 +134,39 @@ export function render(box) {
   sale.addEventListener('input', recalc);
   const result = h('div', { class: 'qs-result', role: 'status', 'aria-live': 'polite' });
   const save = h('button', { class: 'btn is-lg', type: 'button', disabled: !canWrite }, '이 메뉴 저장하고 자세히 보기');
+
+  /* 재료 더하기: 템플릿에 없는 내 재료(순살, 소스 등)나 빈 메뉴의 재료를 한 줄씩 넣는다. */
+  const addName = h('input', { class: 'input', type: 'text', maxLength: 60, autocomplete: 'off', placeholder: '재료 이름 (예: 순살)', 'aria-label': '더할 재료 이름' });
+  const addKind = selectOf([['g', '무게(g)'], ['ml', '부피(ml)'], ['ea', '개수(개)']], 'g', { 'aria-label': '재는 방법' });
+  // 내 식자재 이름이면 그 재는 방법으로 맞추고, 다른 이름으로 바꾸면 다시 무게로 돌린다.
+  let autoKind = false;
+  addName.addEventListener('input', () => {
+    const o = mineByName.get(addName.value.trim());
+    if (o) { addKind.value = o.kind; autoKind = true; } else if (autoKind) { addKind.value = 'g'; autoKind = false; }
+  });
+  addKind.addEventListener('change', () => { autoKind = false; });
+  const addBtn = h('button', { class: 'btn ghost sm', type: 'button', disabled: !canWrite }, '+ 재료 더하기');
+  const addBox = h('div', { class: 'qs-add' }, localSuggest(addName, mine.map((i) => i.name)), addKind, addBtn);
+  const linesBox = h('ul', { class: 'qs-lines' });
+  const countLine = h('span', { class: 'sub' });
+  function addLine() {
+    const nm = addName.value.trim().slice(0, 60);
+    if (!nm) { addName.focus(); return; }
+    if (lines.some((r) => r.l.name === nm && r.on)) { toast(`'${nm}'은(는) 이미 들어 있어요.`, 'err'); return; }
+    const o = mineByName.get(nm);
+    const kind = o ? o.kind : addKind.value;
+    const r = lineRow({ name: nm, qty: null, kind, unit: QTY_UNIT[kind], user: true });
+    lines.push(r);
+    linesBox.append(r.el);
+    addName.value = '';
+    addKind.value = 'g';
+    autoKind = false;
+    countLine.textContent = `재료 ${lines.length}가지`;
+    recalc();
+    r.qty.focus();
+  }
+  addBtn.addEventListener('click', addLine);
+  addName.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addLine(); } });
   save.addEventListener('click', () => onSave());
 
   function recalc() {
@@ -145,44 +209,54 @@ export function render(box) {
     for (const r of on) {
       const qty = parseNum(r.qty.value);
       if (!(qty > 0)) { toast(`'${r.l.name}' 1인분 양을 확인해 주세요.`, 'err'); r.qty.focus(); return; }
-      const ln = { apply: true, name: r.l.name, qty, unit: QTY_UNIT[r.kind], estimated: true, qty_low: r.l.qty_low || null, qty_high: r.l.qty_high || null };
-      const price = parseNum(r.price.value);
+      const ln = { apply: true, name: r.l.name, qty, unit: QTY_UNIT[r.kind], estimated: !r.l.user, qty_low: r.l.qty_low || null, qty_high: r.l.qty_high || null };
+      const price = r.own ? 0 : parseNum(r.price.value);
       const size = parseNum(r.packSize.value);
+      if (r.own) ln.ingredient_id = r.own.id;
       if (price > 0) {
         if (!(size > 0)) { toast(`'${r.l.name}' 산 양을 확인해 주세요.`, 'err'); r.packSize.focus(); return; }
         Object.assign(ln, { pack_size: size, pack_unit: r.packUnit.value, pack_price: price });
       }
-      if (r.l.match && r.l.match.id) ln.ingredient_id = r.l.match.id;
+      if (!r.own && r.l.match && r.l.match.id) ln.ingredient_id = r.l.match.id;
       body.lines.push(ln);
     }
     let res;
     try {
       res = await busy(save, () => api('/api/recipe/confirm', { method: 'POST', body, key: saveKey }));
     } catch (e) { toast(errMsg(e), 'err'); return; }
+    saved = true;
     toast(`'${res.item.name}' 메뉴를 저장했어요.`);
     go(`#/menus/${res.item.id}`);
   }
 
   function drawStep2() {
+    linesBox.replaceChildren(...lines.map((r) => r.el));
+    countLine.textContent = lines.length ? `재료 ${lines.length}가지` : '재료를 더해 주세요';
     fill(step2,
       h('section', { class: 'sheet' },
-        h('div', { class: 'sheet-h' }, h('h2', null, '2. 재료는 얼마에 샀나요?'), h('span', { class: 'sub' }, `${tpl.name} 재료 ${lines.length}가지`)),
-        h('p', { class: 'small muted' }, '최근에 산 묶음 그대로 적으면 돼요. 예: 양파 15kg에 18,000원. 모르는 건 비워 두세요.'),
-        h('ul', { class: 'qs-lines' }, lines.map((r) => r.el))),
+        h('div', { class: 'sheet-h' }, h('h2', null, '2. 재료는 얼마에 샀나요?'), countLine),
+        h('p', { class: 'small muted' }, '최근에 산 묶음 그대로 적으면 돼요. 예: 양파 15kg에 18,000원. 모르는 건 비워 두세요. 빠진 재료는 아래에서 더하고, 안 쓰는 재료는 ×로 빼세요.'),
+        linesBox,
+        addBox),
       h('section', { class: 'sheet' },
         h('div', { class: 'sheet-h' }, h('h2', null, '3. 판매가')),
         h('label', { class: 'qs-sale' }, h('span', null, `${tpl.name} 한 그릇`), sale, h('span', null, '원')),
         result,
         h('div', { style: 'margin-top:14px' }, save)));
     recalc();
+    first = snap();
   }
+  // 재료나 가격을 넣다가 저장 안 하고 나가면 한 번 묻는다(main.js). 2026-12-15: 여기서 넣은 걸 잃은 사장님이 있었다.
+  const snap = () => JSON.stringify([findIn.value, sale.value, lines.map((r) => [r.l.name, r.on, r.qty.value, r.packSize.value, r.packUnit.value, r.price.value])]);
+  let first = null;
+  app.leaveGuard = () => canWrite && !saved && !!tpl && first !== null && snap() !== first;
 
   box.append(
     h('div', { class: 'page-h' }, h('h1', null, '메뉴 하나 원가 내보기', h('span', { class: 'sub' }, '3분이면 돼요'))),
     h('section', { class: 'sheet' },
       h('div', { class: 'sheet-h' }, h('h2', null, '1. 어떤 메뉴를 파세요?')),
       h('p', { class: 'small muted' }, '아래에서 고르거나 메뉴 이름을 치면 필요한 재료와 보통 1인분 양을 채워 드려요.'),
-      quick, findIn, findList),
+      quick, findIn, findList, blankRow),
     step2,
     h('p', { class: 'xs muted', style: 'margin:12px 4px' }, '다른 방법으로 시작하려면 ', h('a', { href: '#/' }, '홈'), '으로 돌아가세요.'));
   // 홈에서 메뉴 이름을 누르고 왔으면 그 메뉴를 바로 고른 상태로 연다(이름이 딱 맞는 게 없으면 검색 결과만 보여 준다).

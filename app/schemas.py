@@ -100,6 +100,9 @@ class IngredientIn(Base):
     grade: Optional[str] = Field(None, max_length=10)
     cut: Optional[str] = Field(None, max_length=40)
 
+    # 값이 바뀐 게 아니라 잘못 넣은 값을 고치는 것(수정할 때만 씀): 새 가격 이력, 알림을 만들지 않는다.
+    correction: bool = False
+
     @field_validator("origin", "grade", "cut")
     @classmethod
     def _blank_to_none(cls, v):

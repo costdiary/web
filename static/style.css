@@ -2620,3 +2620,16 @@ a.id-term-name:hover { text-decoration: underline; }
 .home-status-h { gap: 8px; flex-wrap: nowrap; }
 .home-status-h h2 { min-width: 0; }
 @media (max-width: 400px) { .home-status-h h2 { font-size: 1.375rem; } .home-big .n { font-size: 1.875rem; } }
+
+/* 처음 시작 화면: 재료 더하기, 빈 메뉴 만들기, 내 식자재 단가로 계산 (2026-12-15) */
+.qs-add { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+.qs-add > :first-child { flex: 1 1 12em; min-width: 0; }
+.qs-add .select { width: auto; flex: none; }
+.qs-blank { margin-top: 8px; }
+.qs-own { margin: 0; }
+.m-newing { margin-left: 4px; vertical-align: middle; }
+.paste-entry { margin-bottom: 16px; }
+.paste-h { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.paste-h p { margin: 4px 0 0; }
+.paste-body { margin-top: 10px; }
+.paste-in { width: 100%; font-family: inherit; }

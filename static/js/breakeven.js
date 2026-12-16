@@ -41,8 +41,15 @@ export async function render(box) {
   const fixedTotal = () => manualTotal() + labor.total;
   const dupWarn = h('p', { class: 'note-warn', role: 'status', hidden: true },
     '직원 급여 화면의 인건비가 이미 여기에 더해지고 있어요. 아래 항목 중 같은 돈을 가리키는 게 있다면 지워 주세요, 안 그러면 두 번 잡힙니다.');
+  // 2026-12-15: 고정비에 '콜비 30만 원'을 넣은 가게가 있었는데, 건당 배달비는 배달앱 수수료 설정 값으로 이미 빠지고 있다.
+  const delivWarn = h('p', { class: 'note-warn', role: 'status', hidden: true },
+    h('b', null, '배달비가 두 번 들어갔을 수 있어요. '),
+    '건당 배달비(콜비, 대행비)는 ', h('a', { href: '#/delivery' }, '배달앱 수수료 설정'),
+    '에 넣은 값으로 배달 한 건마다 이미 빼고 있어요. 같은 돈이라면 여기서는 지워 주세요. 건당 배달비와 따로 내는 월 기본료라면 그대로 두셔도 돼요.');
   const checkDup = () => {
     dupWarn.hidden = !(labor.total > 0 && rows.some((r) => /인건비|급여|알바/.test(r.l.value) && (parseNum(r.a.value) || 0) > 0));
+    delivWarn.hidden = !((parseNum(share.value) || 0) > 0
+      && rows.some((r) => /콜비|콜 비|배달비|배달 대행|배달대행|대행비|라이더/.test(r.l.value) && (parseNum(r.a.value) || 0) > 0));
   };
   /* 자주 쓰는 항목을 한 번에 추가하는 버튼(이미 있는 항목은 숨김) */
   const quick = h('div', { class: 'chips be-quick', role: 'group', 'aria-label': '자주 쓰는 고정비 항목 추가' });
@@ -119,6 +126,7 @@ export async function render(box) {
         h('div', { style: 'text-align:right' }, h('div', null, h('span', { class: 'n' }, n0(labor.total)), '원'),
           h('a', { class: 'small', href: '#/labor' }, labor.active_count ? '직원 급여 보기' : '직원 급여 계산하기'))),
       dupWarn,
+      delivWarn,
       h('div', { class: 'btn-row', style: 'margin-top:8px' },
         h('button', { class: 'btn ghost sm', type: 'button', disabled: !canWrite, onclick: () => { addRow().querySelector('input').focus(); } }, icon('plus', 18), '항목 추가')),
       quick,

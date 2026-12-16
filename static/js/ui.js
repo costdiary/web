@@ -97,3 +97,30 @@ export function termInput({ kind, category = () => '', value = '', maxLength, pl
 
 /* 내 식자재 이름처럼 이미 받아 둔 목록에서 찾는 자유 입력 후보(예전 <datalist> 대신). */
 export const localSuggest = (input, names) => attachSuggest(input, { source: (q) => searchRank(names, q).slice(0, 40) });
+
+/* 목록 붙여넣기 입구(식자재, 단가 넣기 화면 맨 위). 붙여넣은 글은 가져오기 화면으로 넘겨 바로 읽는다.
+   2026-12-15: 붙여넣기로 30개를 몇 분에 넣은 가게가 이 길을 가입 사흘째에야 찾았고, 다른 가게는 19개를 하나씩 25분 동안 넣었다. */
+export function pasteEntry({ open = false, canWrite = true } = {}) {
+  const area = h('textarea', {
+    class: 'textarea paste-in', rows: 5, spellcheck: 'false', disabled: !canWrite, 'aria-label': '식자재 목록 붙여넣기',
+    placeholder: '거래처 단가표나 엑셀에서 표를 복사해 그대로 붙여넣으세요.\n예)\n양파\t15\tkg\t18000\n대파\t1\tkg\t3500',
+  });
+  const go = h('button', { class: 'btn', type: 'button', disabled: !canWrite }, '붙여넣은 글 읽기');
+  const body = h('div', { class: 'paste-body', hidden: !open }, area,
+    h('div', { class: 'btn-row', style: 'margin-top:8px' }, go),
+    h('p', { class: 'xs muted', style: 'margin-top:6px' }, '읽은 다음 미리보기에서 확인하고 저장해요. 바로 들어가지 않아요.'));
+  const toggle = h('button', { class: 'btn ghost sm', type: 'button', disabled: !canWrite, hidden: open,
+    onclick: () => { body.hidden = false; toggle.hidden = true; area.focus(); } }, '붙여넣기 칸 열기');
+  go.addEventListener('click', () => {
+    const text = area.value.trim();
+    if (!text) { area.focus(); return; }
+    try { sessionStorage.setItem('cd-imp-paste', text); } catch { /* 저장 못 하면 가져오기 화면에서 다시 붙여넣는다 */ }
+    location.hash = '#/import';
+  });
+  return h('section', { class: 'sheet paste-entry', 'aria-label': '목록 붙여넣기로 한 번에 넣기' },
+    h('div', { class: 'paste-h' },
+      h('div', null, h('b', null, '목록 붙여넣기로 한 번에 넣기'),
+        h('p', { class: 'xs muted' }, '하나씩 적지 않아도 돼요. 엑셀, 거래처 단가표, 문자에서 복사한 목록을 붙여넣으면 여러 개가 한 번에 들어가요.')),
+      toggle),
+    body);
+}

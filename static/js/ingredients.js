@@ -1,11 +1,30 @@
 /* 식자재: 목록·검색, 추가/수정 대화상자(단가 계산, 가격 이력, 쓰는 메뉴) */
 import {
-  h, api, app, field, numInput, selectOf, comboSelect, parseNum, n0, n3, nPrice, ago, ymd, daysSince, openDialog, confirmDialog,
+  h, api, app, field, numInput, selectOf, comboSelect, parseNum, n0, n3, nPrice, ago, ymd, daysSince, openDialog, confirmDialog, choiceDialog,
   busy, toast, errMsg, UNIT, UI_UNITS, ALL_UNITS, DISPLAY, icon, refreshRoute, fill, ocrOn,
 } from './core.js';
-import { chg, num, emptyBlock, termInput, newTag } from './ui.js';
+import { chg, num, emptyBlock, termInput, newTag, pasteEntry } from './ui.js';
 
 const STALE_DAYS = 45;
+const kstDay = (iso) => (iso ? new Date(Date.parse(iso) + 9 * 3600e3).toISOString().slice(0, 10) : '');
+
+/* 이름에 적힌 규격 읽기: '냉동우동(5개입)' → 5개, '양파 15kg' → 15kg. 2026-12-15: 5개입 값을 1개 값으로 넣은 사장님이 있었다.
+   'L'은 꽃게(2L)처럼 크기 등급으로도 써서 채우지 않고 알려만 준다(auto: false). */
+export function packFromName(name) {
+  const s = String(name || '');
+  const pats = [
+    [/(\d+(?:\.\d+)?)\s*(?:kg|KG|Kg)(?![a-zA-Z])/, 'kg', true],
+    [/(\d+(?:\.\d+)?)\s*(?:ml|mL|ML)(?![a-zA-Z])/, 'ml', true],
+    [/(\d+(?:\.\d+)?)\s*(?:g|G)(?![a-zA-Z])/, 'g', true],
+    [/(\d+)\s*(?:개입|입|개|구|ea|EA)(?![가-힣a-zA-Z])/, '개', true],
+    [/(\d+(?:\.\d+)?)\s*(?:L|l|리터)(?![a-zA-Z])/, 'L', false],
+  ];
+  for (const [re, unit, auto] of pats) {
+    const m = s.match(re);
+    if (m && Number(m[1]) > 0) return { size: Number(m[1]), unit, text: m[0].replace(/\s+/g, ''), auto };
+  }
+  return null;
+}
 const SOURCE = { manual: '직접 입력', invoice: '명세서', seed: '예시', import: '가져오기' };
 
 function row(it) {
@@ -30,6 +49,9 @@ export async function render(box) {
   const canWrite = app.me.plan.writable;
   const add = h('button', { class: 'btn sm', type: 'button', disabled: !canWrite, onclick: () => openIngredientEditor(null, refreshRoute) }, icon('plus', 18), '식자재 추가');
   box.append(h('div', { class: 'page-h' }, h('h1', null, '식자재', h('span', { class: 'sub' }, `${items.length}개`)), add));
+
+  // 식자재가 몇 개 없을 때는 붙여넣기 칸을 열어 두고 맨 위에, 많으면 접어 둔다.
+  box.append(pasteEntry({ open: items.length < 5, canWrite }));
 
   if (!items.length) {
     box.append(h('section', { class: 'sheet' }, emptyBlock({
@@ -210,10 +232,36 @@ export async function openIngredientEditor(id, onChange, preset = {}) {
   unit.addEventListener('change', upd);
   upd();
 
+  // 이름 속 규격: 새로 넣을 때 구매 수량 칸이 비어 있으면 채우고, 다르면 한 줄로 알려 준다.
+  let sizeTouched = !!it || !!preset.pack_size;
+  size.addEventListener('input', () => { sizeTouched = true; });
+  unit.addEventListener('change', () => { sizeTouched = true; });
+  const nameHint = h('p', { class: 'note-warn', role: 'status', hidden: true });
+  const hasUnit = (u) => [...unit.options].some((o) => o.value === u);
+  function paintNameHint() {
+    const p = packFromName(name.value);
+    if (p && p.auto && !sizeTouched && hasUnit(p.unit)) {
+      size.value = n3(p.size);
+      unit.value = p.unit;
+      upd();
+    }
+    const same = p && parseNum(size.value) === p.size && unit.value === p.unit;
+    nameHint.hidden = !p || same || !hasUnit(p.unit);
+    if (nameHint.hidden) return;
+    fill(nameHint, `이름에 '${p.text}'가 있어요. ${p.text} 묶음 가격이면 구매 수량을 ${n3(p.size)}${p.unit}로 맞춰 주세요. `,
+      h('button', { class: 'link-btn', type: 'button', onclick: () => { size.value = n3(p.size); unit.value = p.unit; sizeTouched = true; upd(); paintNameHint(); } },
+        `${n3(p.size)}${p.unit}로 바꾸기`));
+  }
+  name.addEventListener('input', paintNameHint);
+  size.addEventListener('input', paintNameHint);
+  unit.addEventListener('change', paintNameHint);
+  paintNameHint();
+
   const save = h('button', { class: 'btn', type: 'submit', disabled: !canWrite }, '저장');
   const form = h('form', { novalidate: true },
     err,
     field('식자재 이름', name),
+    nameHint,
     h('div', { class: 'two keep' }, field('거래처 (선택)', supplier), field('분류 (선택)', category)),
     h('div', { class: 'two keep' }, field('원산지 (선택)', originSel),
       field('등급 (선택)', gradeInput, '목록에 없으면 직접 입력해도 됩니다.')),
@@ -305,6 +353,25 @@ export async function openIngredientEditor(id, onChange, preset = {}) {
         : !(body.pack_price > 0) ? '구매 가격을 입력해 주세요.'
           : !(body.yield_pct > 0 && body.yield_pct <= 100) ? '수율은 1에서 100 사이로 넣어 주세요.' : '';
     if (problem) { err.textContent = problem; err.hidden = false; return; }
+    // 오늘 넣은 가격을 다시 고치면, 값이 바뀐 건지 잘못 넣은 걸 고치는 건지 묻는다.
+    // 고치는 거면 새 가격 이력, '올랐어요/내렸어요' 알림을 남기지 않는다(2026-12-15 사장님이 이력을 직접 지우던 일).
+    const last = detail?.history?.[0];
+    const u = UNIT[body.pack_unit];
+    const newUnit = u ? body.pack_price / (body.pack_size * u.f) : null;
+    const priceMoved = it && it.unit_price != null && newUnit != null && u.kind === it.kind
+      && Math.abs(newUnit - it.unit_price) > 1e-9 * Math.max(1, Math.abs(it.unit_price));
+    if (priceMoved && last && kstDay(last.date) === kstDay(new Date().toISOString())) {
+      const pick = await choiceDialog({
+        title: '가격을 바꾸시나요?',
+        message: `오늘 넣은 가격(${n3(last.pack_size)}${last.pack_unit} ${n0(last.pack_price)}원)을 바꾸려고 해요. 산 값이 바뀐 건가요, 아니면 처음에 잘못 넣은 걸 고치는 건가요?`,
+        choices: [
+          { text: '잘못 넣은 걸 고쳐요', value: 'fix', primary: true },
+          { text: '값이 바뀌었어요', value: 'moved' },
+        ],
+      });
+      if (!pick) return;
+      body.correction = pick === 'fix';
+    }
     await busy(save, async () => {
       let res;
       try {

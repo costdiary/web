@@ -6,7 +6,7 @@ import {
   h, api, app, numInput, selectOf, comboSelect, parseNum, n0, n3, nPrice, openDialog, busy, toast, errMsg, UNIT, UI_UNITS, ALL_UNITS,
   DISPLAY, KIND_HINT, icon, refreshMe, ymd, refreshRoute, fill, ocrOn, invoiceEntry,
 } from './core.js';
-import { chg, num, emptyBlock, termInput } from './ui.js';
+import { chg, num, emptyBlock, termInput, pasteEntry } from './ui.js';
 
 const MAX_BYTES = 12 * 1024 * 1024;
 
@@ -109,6 +109,7 @@ export async function render(box) {
     add(false);
 
     fill(stage,
+      pasteEntry({ open: (app.me.counts?.ingredients ?? 99) < 5, canWrite }),
       h('section', { class: 'sheet' },
         h('p', null, '영수증이나 명세서를 보며 산 재료와 가격을 적어 주세요. 이미 있는 식자재를 고르면 지난번 규격이 채워져서 가격만 바꾸면 돼요. 반영하면 그 재료가 든 메뉴 원가를 다시 계산해요.'),
         h('div', { class: 'two', style: 'margin-top:12px' },

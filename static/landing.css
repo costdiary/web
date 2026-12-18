@@ -405,6 +405,13 @@ details[open] > summary .lp-faq-ic::after { transform: rotate(0deg); }
 .lp-foot-in .lp-link b { color: var(--ink); }
 
 /* ─── 모바일 하단 가입 버튼 ─── */
+/* 계산해 보기를 만진 뒤에 나타나는 가입 권유 */
+.lp-nudge { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 24px; margin-top: 20px; padding: 18px 20px; border: 1px solid var(--rule-2); border-left: 4px solid var(--accent); border-radius: 14px; background: var(--sheet); box-shadow: var(--shadow-1); animation: lp-nudge-in 320ms var(--ease) both; }
+.lp-nudge p { flex: 1 1 18rem; margin: 0; color: var(--ink-2); line-height: 1.6; }
+.lp-nudge p b { display: block; color: var(--ink); font-size: 1.0625rem; }
+@keyframes lp-nudge-in { from { opacity: 0; transform: translateY(8px); } }
+@media (max-width: 480px) { .lp-nudge .lp-btn { flex: 1 1 100%; } }
+@media (prefers-reduced-motion: reduce) { .lp-nudge { animation: none; } }
 .lp-dock { position: fixed; z-index: 50; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); display: none; transform: translateY(140%); transition: transform 360ms var(--spring); }
 .lp-dock .lp-btn { width: 100%; box-shadow: 0 14px 30px -10px rgba(var(--shade), 0.55); }
 .lp-dock.is-on { transform: none; }

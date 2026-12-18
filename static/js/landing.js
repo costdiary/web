@@ -189,8 +189,16 @@ function productTour() {
 }
 
 /* ─── 계산 데모 1: 메뉴 원가 ─── */
+/* 계산해 보기를 처음 만졌을 때 한 번 부른다(그 아래에 가입 권유를 띄운다).
+   먼저 써 보고 나서 가입을 권하는 순서로 둔다. */
+let afterDemo = null;
+function demoJx(label) {
+  jx('demo', label);
+  if (afterDemo) { const f = afterDemo; afterDemo = null; f(); }
+}
+
 function slider({ id, label, min, max, step, value, fmt, onInput: onInput0 }) {
-  const onInput = (v) => { jx('demo', label); onInput0(v); };
+  const onInput = (v) => { demoJx(label); onInput0(v); };
   const out = h('output', { class: 'lp-num', for: id }, fmt(value));
   const input = h('input', { type: 'range', id, min, max, step, value, class: 'lp-range' });
   const fillTrack = () => input.style.setProperty('--p', `${((input.value - min) / (max - min)) * 100}%`);
@@ -416,7 +424,7 @@ function showcase() {
   };
   const go = (i, focus) => {
     if (i === active) return;
-    jx('demo', `탭 ${tabs[i].label}`);
+    demoJx(`탭 ${tabs[i].label}`);
     btns[active].setAttribute('aria-selected', 'false'); btns[active].tabIndex = -1; panels[active].hidden = true;
     active = i;
     btns[active].setAttribute('aria-selected', 'true'); btns[active].tabIndex = 0; panels[active].hidden = false;
@@ -639,6 +647,11 @@ export function renderLanding(root, onAuth) {
 
   const tour = productTour();
   const show = showcase();
+  // 계산해 보기를 만진 뒤에만 보이는 가입 권유
+  const nudge = h('div', { class: 'lp-nudge', hidden: true },
+    h('p', null, h('b', null, '내 메뉴 전체를 이렇게 계산해 보세요.'), ' 가입하면 예시 가게가 들어 있어 바로 둘러볼 수 있어요. 모든 기능이 무료예요.'),
+    cta('무료로 가입하기', 'is-accent is-lg', '계산해 보기 아래'));
+  afterDemo = () => { nudge.hidden = false; };
 
   const top = h('header', { class: 'lp-top' },
     h('div', { class: 'lp-wrap lp-top-in' },
@@ -669,7 +682,7 @@ export function renderLanding(root, onAuth) {
             heroAnswer(jump),
             h('div', { class: 'lp-cta-row rv' },
               h('a', { class: 'lp-btn is-primary is-lg', href: '#lp-features', onclick: jump('lp-features') }, '가입 없이 계산해 보기'),
-              cta('시작하기', 'is-ghost is-lg', '맨 위 시작하기')),
+              cta('무료로 가입하기', 'is-ghost is-lg', '맨 위 시작하기')),
             h('ul', { class: 'lp-proof rv' },
               h('li', null, icon('check', 16), '모든 기능 무료'),
               h('li', null, icon('check', 16), '개수 제한 없음'),
@@ -682,7 +695,8 @@ export function renderLanding(root, onAuth) {
           h('div', { class: 'lp-sec-h rv' },
             h('h2', { id: 'lp-feat-t' }, '가입 없이 바로 계산해 보세요'),
             h('p', null, '판매가, 배달비, 쿠폰을 바꾸면 한 그릇에 남는 돈이 바로 바뀌어요. 앱과 같은 계산식이에요.')),
-          h('div', { class: 'rv' }, show))),
+          h('div', { class: 'rv' }, show),
+          nudge)),
 
       /* AI 비서 사용 예시 */
       h('section', { class: 'lp-sec', id: 'lp-ai', 'aria-labelledby': 'lp-ai-t', 'data-jx': 'ai' },
@@ -739,7 +753,7 @@ export function renderLanding(root, onAuth) {
               h('p', null, DONATE_ENABLED
                 ? '원가다이어리의 모든 기능은 무료입니다. 광고와 후원으로만 운영되기 때문에 사장님은 아무 비용 없이 사용하실 수 있습니다.'
                 : '원가다이어리의 모든 기능은 무료입니다. 운영비는 사장님 화면을 가리지 않는 광고, 제휴로 마련하고, 가게 데이터는 팔지 않습니다.'),
-              cta('시작하기', 'is-accent is-lg', '가격 시작하기')),
+              cta('무료로 가입하기', 'is-accent is-lg', '가격 시작하기')),
             h('ul', { class: 'lp-price-r' },
               h('li', null, icon('check', 18), '식자재·메뉴 등록 개수 제한 없음'),
               h('li', null, icon('check', 18), '가격 이력과 원가 알림'),
@@ -760,7 +774,7 @@ export function renderLanding(root, onAuth) {
           h('div', { class: 'lp-final-in rv' },
             h('h2', { id: 'lp-final-t' }, '메뉴 하나로', h('br'), '시작해 보세요'),
             h('p', null, socialLine(pub)),
-            h('div', { class: 'lp-cta-row is-center' }, cta('시작하기', 'is-accent is-lg', '맨 아래 시작하기'))),
+            h('div', { class: 'lp-cta-row is-center' }, cta('무료로 가입하기', 'is-accent is-lg', '맨 아래 시작하기'))),
           h('details', { class: 'lp-lead-box rv', ontoggle: (e) => { if (e.currentTarget.open) jx('feedback_open'); } },
             h('summary', null, h('span', null, h('b', null, '개선사항 요청'), ' 있었으면 하는 기능, 불편한 점을 알려 주세요'), h('span', { class: 'lp-faq-ic', 'aria-hidden': 'true' })),
             feedbackForm({ btnClass: 'lp-btn is-primary', formClass: 'lp-form', page: 'landing' }))))),
@@ -783,7 +797,7 @@ export function renderLanding(root, onAuth) {
 
     /* 모바일: 스크롤하면 아래에 붙는 가입 버튼 */
     h('div', { class: 'lp-dock', 'aria-hidden': 'true' },
-      h('button', { class: 'lp-btn is-primary is-lg', type: 'button', tabindex: '-1', onclick: start('휴대폰 아래 고정 버튼') }, '시작하기')));
+      h('button', { class: 'lp-btn is-primary is-lg', type: 'button', tabindex: '-1', onclick: start('휴대폰 아래 고정 버튼') }, '무료로 가입하기')));
 
   root.replaceChildren(page);
 

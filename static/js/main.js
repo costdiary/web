@@ -2,36 +2,46 @@
 import { h, $, api, app, bus, refreshMe, icon, toast, errMsg, ApiError, openDialog, confirmDialog, invoiceEntry } from './core.js';
 import { skeleton, emptyBlock } from './ui.js';
 import { renderLanding } from './landing.js?v=31';
-import * as dashboard from './dashboard.js';
-import * as ingredients from './ingredients.js';
-import * as menus from './menus.js';
-import * as invoice from './invoice.js';
-import * as settings from './settings.js';
-import * as breakeven from './breakeven.js';
-import * as salesPage from './sales.js';
-import * as areaPage from './area.js';
-import * as channels from './channels.js';
-import * as recipe from './recipe.js';
-import * as importer from './import.js';
-import * as laborPage from './labor.js';
-import * as more from './more.js';
-import * as notifPage from './notifications.js';
-import * as preps from './preps.js';
-import * as menuMap from './menumap.js';
-import * as menuIdeas from './ideas.js';
-import * as orders from './orders.js';
-import * as donate from './donate.js';
-import * as admin from './admin.js';
 import * as feedbackPage from './feedback.js';
 import { initAnalytics, page as gaPage } from './analytics.js';
 import { MARKET_ENABLED, setMarketEnabled, ORDERS_ENABLED, setOrdersEnabled, DONATE_ENABLED, setDonateEnabled } from './core.js';
 import { openResetPassword, openSignup } from './auth.js';
 import { consumeIdentityReturn, identityBox } from './identity.js';
 import * as help from './help.js';
-import * as quickstart from './quickstart.js';
 import './firstsrc.js';
 import * as journey from './journey.js';
 import * as activity from './activity.js';
+
+/* 로그인 뒤 화면 모듈은 첫 화면(소개)에 필요 없다. 예전에는 여기서 전부 import 해서, 처음 온 방문자도
+   앱 전체(모듈 39개)를 다 받아야 '계산해 보기' 버튼이 떴다. 로그인했을 때만 한꺼번에 불러온다. */
+let dashboard, ingredients, menus, invoice, settings, breakeven, salesPage, areaPage, channels, recipe, importer,
+  laborPage, more, notifPage, preps, menuMap, menuIdeas, orders, donate, admin, quickstart;
+let pagesReady = null;
+
+/* 웹폰트는 화면이 뜬 다음에 받는다(그 전에는 기기 글꼴로 보인다). index.html 에서 미리 걸면
+   첫 화면 스크립트와 동시에 내려받느라 느린 회선에서 '계산해 보기' 버튼이 2초쯤 늦게 떴다. */
+function loadFonts() {
+  if (document.getElementById('noto-css')) return;
+  const link = document.createElement('link');
+  link.id = 'noto-css'; link.rel = 'stylesheet'; link.href = '/static/fonts/noto/noto.css?v=1';
+  document.head.append(link);
+}
+function loadPages() {
+  if (!pagesReady) {
+    pagesReady = Promise.all([
+      import('./dashboard.js'), import('./ingredients.js'), import('./menus.js'), import('./invoice.js'),
+      import('./settings.js'), import('./breakeven.js'), import('./sales.js'), import('./area.js'),
+      import('./channels.js'), import('./recipe.js'), import('./import.js'), import('./labor.js'),
+      import('./more.js'), import('./notifications.js'), import('./preps.js'), import('./menumap.js'),
+      import('./ideas.js'), import('./orders.js'), import('./donate.js'), import('./admin.js'),
+      import('./quickstart.js'),
+    ]).then((m) => {
+      [dashboard, ingredients, menus, invoice, settings, breakeven, salesPage, areaPage, channels, recipe, importer,
+        laborPage, more, notifPage, preps, menuMap, menuIdeas, orders, donate, admin, quickstart] = m;
+    }).catch((e) => { pagesReady = null; throw e; }); // 실패하면 다음 시도에서 다시 받는다
+  }
+  return pagesReady;
+}
 
 const root = document.getElementById('app');
 let token = 0;
@@ -233,6 +243,7 @@ async function boot() {
   initAnalytics(app.pub);
   app.me = null;
   if (app.pub.logged_in) {
+    loadPages().catch(() => {}); // 로그인한 사장님은 /api/me 를 기다리는 동안 화면 모듈을 같이 받는다
     try { await refreshMe(); } catch { app.me = null; }
   }
   if (!app.me) {
@@ -240,7 +251,10 @@ async function boot() {
     // 로그아웃하고 돌아온 탭은 이미 가입한 사장님이라 이탈 추적을 다시 켜지 않는다
     if (!loggedOutHere) { journey.start(); journey.step('view', '/', { now: true }); }
     renderLanding(root, boot);
+    loadFonts();
     gaPage('/');
+    // 첫 화면에서 무언가를 누르기 시작하면(가입·로그인 가능성) 그때 앱 화면 모듈을 미리 받아 둔다.
+    window.addEventListener('pointerdown', () => { loadPages().catch(() => {}); }, { once: true, passive: true });
     await finishIdentityReturn(ivReturn);
     return;
   }
@@ -248,7 +262,9 @@ async function boot() {
   journey.stop();
   activity.start();
   await finishIdentityReturn(ivReturn);
+  try { await loadPages(); } catch { toast('화면을 불러오지 못했어요. 새로고침해 주세요.'); return; }
   renderShell();
+  loadFonts();
   await route();
   maybeRequireIdentity();
 }
@@ -259,8 +275,8 @@ function leaveApp(message) {
   token += 1;
   loggedOutHere = true;
   activity.stop();
-  notifPage.stopPolling();
-  notifPage.setUnread(0);
+  notifPage?.stopPolling();
+  notifPage?.setUnread(0);
   app.me = null;
   noticeShown = false;
   if (location.hash) history.replaceState(null, '', location.pathname);
@@ -303,7 +319,7 @@ bus.addEventListener('me-changed', () => {
   if (chip && app.me) { const next = planChip(); if (next) chip.replaceWith(next); else chip.remove(); }
   const store = $('#store-name');
   if (store && app.me) store.textContent = app.me.store_name || app.me.email;
-  if (app.me?.notifications) notifPage.setUnread(app.me.notifications.unread);
+  if (app.me?.notifications) notifPage?.setUnread(app.me.notifications.unread);
 });
 
 help.applyTextSize(); // 사용 설명서에서 고른 글자 크기(이 기기에 저장)

@@ -245,6 +245,7 @@ async function boot() {
   if (app.pub.logged_in) {
     loadPages().catch(() => {}); // 로그인한 사장님은 /api/me 를 기다리는 동안 화면 모듈을 같이 받는다
     try { await refreshMe(); } catch { app.me = null; }
+    if (app.me?.is_admin) journey.muteThisBrowser(); // 운영자가 쓰는 브라우저는 '가입 전 이탈' 통계에서 뺀다
   }
   if (!app.me) {
     document.title = '원가다이어리 · 식당 원가계산기, 메뉴 원가율·영수증 관리 무료 앱';

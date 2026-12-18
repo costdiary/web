@@ -113,3 +113,18 @@ def test_logged_in_activity():
         with TestClient(app) as anon:
             assert anon.post("/api/activity", json={"events": [{"k": "page", "r": "#/"}]}, headers=H).status_code == 204
         assert adm.get(f"/api/admin/users/{uid}/activity").json()["total"] == 2
+
+
+def test_bounce_per_source():
+    """들어온 경로별로 '첫 화면만 보고 나간' 세션 수를 따로 준다(직접 유입과 쓰레드 유입을 나눠 보려고)."""
+    with TestClient(app) as adm, TestClient(app) as anon:
+        _admin(adm)
+        src = f"t{os.urandom(4).hex()}.example"  # 다른 테스트와 섞이지 않는 경로 이름
+        a, b, c = (os.urandom(12).hex() for _ in range(3))
+        _send(anon, a, [{"s": "view"}, {"s": "sec:hero"}], src=src)                       # 첫 화면만
+        _send(anon, b, [{"s": "view"}], src=src)                                          # 첫 화면만(구역 기록도 없음)
+        _send(anon, c, [{"s": "view"}, {"s": "sec:hero"}, {"s": "sec:features"}], src=src)  # 둘러봄
+        out = adm.get("/api/admin/journey?days=1&only=all").json()
+        row = next(r for r in out["by_source"] if r["label"] == src)
+        assert row["sessions"] == 3 and row["bounced"] == 2
+        assert all("bounced" in r for r in out["by_device"] + out["by_entry"])

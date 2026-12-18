@@ -281,8 +281,9 @@ def summary(db, days: int = 7, only: str = "dropped", limit: int = 100) -> dict:
                 key = s["detail"] or "(내용 없음)"
                 errors[key] = errors.get(key, 0) + 1
         for bucket, key in ((by_device, j["device"]), (by_entry, _entry_label(j["entry"])), (by_source, visits.source_label(j["source"]))):
-            b = bucket.setdefault(key, {"label": key, "sessions": 0, "signup_open": 0, "signups": 0})
+            b = bucket.setdefault(key, {"label": key, "sessions": 0, "bounced": 0, "signup_open": 0, "signups": 0})
             b["sessions"] += 1
+            b["bounced"] += 1 if j["stage"] <= 1 and not j["signed_up"] else 0  # 첫 화면만 보고 나감
             b["signup_open"] += 1 if j["stage"] >= 3 else 0
             b["signups"] += 1 if j["signed_up"] else 0
 

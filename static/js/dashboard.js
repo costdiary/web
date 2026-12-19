@@ -38,7 +38,7 @@ function onboarding() {
   return h('section', { class: 'sheet ob-first' },
     h('p', { class: 'home-kicker' }, '첫 메뉴 원가 내보기, 3분이면 돼요'),
     h('h2', { class: 'ob-q' }, '어떤 메뉴를 파세요?'),
-    h('p', { class: 'home-task-s' }, '하나만 눌러 보세요. 재료와 1인분 양은 채워 드려요. 산 가격만 적으면 한 그릇에 얼마 남는지 나와요.'),
+    h('p', { class: 'home-task-s' }, '하나만 눌러 보세요. 재료와 1인분 양은 채워 드려요. 산 가격만 적으면 한 그릇에 얼마 남는지, 배달앱 수수료를 떼면 얼마 남는지까지 나와요.'),
     h('div', { class: 'ob-menus' }, QUICK_MENUS.map((m) =>
       h('a', { class: 'ob-menu', href: '#/start', onclick: pickMenu(m) }, m))),
     form,

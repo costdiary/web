@@ -178,3 +178,29 @@ export function laborMonth(hourlyWage, weeklyHours, nightHours = 0, fivePlus = f
     night_hours_week: Math.round(night * 100) / 100, night_applied: fivePlus && night > 0,
   };
 }
+
+/* ─── 첫 메뉴 화면(quickstart.js)의 '배달앱에서도 파세요?' ───
+   화면 없이도 돌도록 계산만 여기 둔다(tests/test_quickstart_delivery.py 가 node 로 부른다). */
+// 첫 화면 계산기와 같은 두 앱만 묻는다. 가게배달·포장·기타 앱은 배달앱 수수료 화면에서 켠다.
+const KEYS = ['baemin', 'coupang'];
+
+/* /api/channels 항목에서 물어볼 앱만. on = 이미 켜 둔 앱, mine = 사장님이 요율을 저장한 적 있는 앱 */
+export const offerApps = (items) => KEYS
+  .map((k) => (items || []).find((i) => i.key === k))
+  .filter(Boolean)
+  .map((i) => ({ key: i.key, short: i.short, on: !!i.state.enabled, mine: !!i.configured, verified: !!i.fee_verified }));
+
+/* 그 앱을 지금 요율 그대로 켜는 저장 본문(PUT /api/channels/{key}) */
+export const enableBody = (item) => ({ ...item.state, enabled: true });
+
+/* 고른 앱 중 꺼져 있던 것만 켠다. 이미 켜 둔 앱은 사장님이 맞춘 요율을 건드리지 않게 보내지 않는다. */
+export const toEnable = (items, picked) => (items || [])
+  .filter((i) => KEYS.includes(i.key) && picked.includes(i.key) && !i.state.enabled)
+  .map((i) => ({ key: i.key, body: enableBody(i) }));
+
+/* 배달 한 건: 뗀 돈(수수료·배달비), 받는 돈, 재료비까지 빼고 남는 돈. 재료비나 판매가가 없으면 null */
+export function deliveryLine(cost, sale, item, target, vatMode) {
+  if (!(cost > 0) || !(sale > 0)) return null;
+  const r = channelResult(cost, sale, flatChannel(item), target, vatMode);
+  return { key: item.key, short: item.short, charges: r.charges, net: r.net, profit: r.profit, recommended_price: r.recommended_price };
+}

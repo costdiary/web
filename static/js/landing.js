@@ -649,7 +649,7 @@ export function renderLanding(root, onAuth) {
   const show = showcase();
   // 계산해 보기를 만진 뒤에만 보이는 가입 권유
   const nudge = h('div', { class: 'lp-nudge', hidden: true },
-    h('p', null, h('b', null, '내 메뉴 전체를 이렇게 계산해 보세요.'), ' 가입하면 예시 가게가 들어 있어 바로 둘러볼 수 있어요. 모든 기능이 무료예요.'),
+    h('p', null, h('b', null, '내 메뉴 전체를 이렇게 계산해 보세요.'), ' 가입하면 예시 가게로 먼저 둘러볼 수 있어요. 모든 기능이 무료예요.'),
     cta('무료로 가입하기', 'is-accent is-lg', '계산해 보기 아래'));
   afterDemo = () => { nudge.hidden = false; };
 

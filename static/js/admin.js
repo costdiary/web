@@ -573,9 +573,12 @@ function splitTable(title, rows) {
   if (!rows.length) return null;
   return h('div', { class: 'ad-tbl-wrap' }, h('table', { class: 'tbl ad-day-tbl' },
     h('thead', null, h('tr', null, h('th', { scope: 'col' }, title), h('th', { scope: 'col', class: 'num' }, '세션'),
+      h('th', { scope: 'col', class: 'num' }, '첫 화면만'),
       h('th', { scope: 'col', class: 'num' }, '가입 창'), h('th', { scope: 'col', class: 'num' }, '가입'), h('th', { scope: 'col', class: 'num' }, '가입률'))),
     h('tbody', null, rows.map((r) => h('tr', null, h('td', null, DEVICE_LABEL[r.label] || r.label),
-      h('td', { class: 'num' }, nf.format(r.sessions)), h('td', { class: 'num' }, nf.format(r.signup_open)),
+      h('td', { class: 'num' }, nf.format(r.sessions)),
+      h('td', { class: 'num' }, `${nf.format(r.bounced ?? 0)} (${r.sessions ? Math.round(((r.bounced ?? 0) / r.sessions) * 100) : 0}%)`),
+      h('td', { class: 'num' }, nf.format(r.signup_open)),
       h('td', { class: 'num' }, nf.format(r.signups)),
       h('td', { class: 'num' }, `${r.sessions ? ((r.signups / r.sessions) * 100).toFixed(1) : '0.0'}%`))))));
 }
@@ -624,7 +627,8 @@ export async function renderJourney(box) {
         h('p', { class: 'hint', style: 'margin-top:10px' },
           '세션은 브라우저 탭 하나에서 이어진 한 번의 방문이에요(30분 동안 아무것도 안 하면 새 세션). 각 줄은 그 단계까지 간 세션 수이고, 오른쪽은 바로 윗단계에서 넘어온 비율과 거기서 멈춘 수예요. ',
           s.existing ? `로그인한 기존 사장님 ${nf.format(s.existing)}개 세션은 뺐어요. ` : '',
-          '이메일, IP, 입력한 값은 남기지 않고 90일 뒤 지워요.')),
+          '이메일, IP, 입력한 값은 남기지 않고 90일 뒤 지워요. ',
+          '운영자로 로그인한 적 있는 브라우저는 기록하지 않아요. 점검용 다른 기기는 주소 끝에 ?notrack=1 을 붙여 한 번 열면 빠지고, ?notrack=0 으로 되돌려요.')),
       h('section', { class: 'sheet' },
         h('div', { class: 'sheet-h' }, h('h2', null, '가입 안 한 사람이 멈춘 곳'), h('span', { class: 'sub' }, '마지막으로 한 일 기준')),
         s.exits.length ? barList(s.exits, '명', s.exits.reduce((a, x) => a + x.count, 0)) : h('p', { class: 'muted' }, '아직 없어요.')),

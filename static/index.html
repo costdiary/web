@@ -170,47 +170,23 @@
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/static/brand/touch-icon-192.png">
   <link rel="stylesheet" href="/static/style.css?v=26">
-  <link rel="stylesheet" href="/static/fonts/noto/noto.css?v=1">
-  <link rel="stylesheet" href="/static/landing.css?v=9">
+  <!-- 웹폰트 목록(noto.css)은 첫 화면 버튼이 뜬 뒤 main.js 가 붙인다. 느린 휴대폰에서 글꼴 40여 개가 화면 스크립트와 회선을 나눠 써 버튼이 늦게 떴기 때문. -->
+  <noscript><link rel="stylesheet" href="/static/fonts/noto/noto.css?v=1"></noscript>
+  <link rel="stylesheet" href="/static/landing.css?v=10">
   <!-- 첫 화면 JS 를 한꺼번에 미리 받기(import 를 따라 차례로 받느라 느린 휴대폰에서 빈 화면이 길어지는 것 방지).
        목록은 main.js 의 import 와 같아야 한다: tests/test_landing_speed.py 가 확인한다. -->
   <link rel="modulepreload" href="/static/js/core.js">
   <link rel="modulepreload" href="/static/js/ui.js">
-  <link rel="modulepreload" href="/static/js/landing.js?v=31">
-  <link rel="modulepreload" href="/static/js/dashboard.js">
-  <link rel="modulepreload" href="/static/js/ingredients.js">
-  <link rel="modulepreload" href="/static/js/menus.js">
-  <link rel="modulepreload" href="/static/js/invoice.js">
-  <link rel="modulepreload" href="/static/js/settings.js">
-  <link rel="modulepreload" href="/static/js/agentkeys.js">
-  <link rel="modulepreload" href="/static/js/breakeven.js">
-  <link rel="modulepreload" href="/static/js/sales.js">
-  <link rel="modulepreload" href="/static/js/area.js">
-  <link rel="modulepreload" href="/static/js/channels.js">
-  <link rel="modulepreload" href="/static/js/recipe.js">
-  <link rel="modulepreload" href="/static/js/import.js">
-  <link rel="modulepreload" href="/static/js/labor.js">
-  <link rel="modulepreload" href="/static/js/more.js">
-  <link rel="modulepreload" href="/static/js/notifications.js">
-  <link rel="modulepreload" href="/static/js/preps.js">
-  <link rel="modulepreload" href="/static/js/menumap.js">
-  <link rel="modulepreload" href="/static/js/ideas.js">
-  <link rel="modulepreload" href="/static/js/orders.js">
-  <link rel="modulepreload" href="/static/js/donate.js">
-  <link rel="modulepreload" href="/static/js/admin.js">
+  <link rel="modulepreload" href="/static/js/landing.js?v=32">
   <link rel="modulepreload" href="/static/js/feedback.js">
   <link rel="modulepreload" href="/static/js/analytics.js">
   <link rel="modulepreload" href="/static/js/auth.js">
   <link rel="modulepreload" href="/static/js/identity.js">
   <link rel="modulepreload" href="/static/js/help.js">
-  <link rel="modulepreload" href="/static/js/quickstart.js">
   <link rel="modulepreload" href="/static/js/firstsrc.js">
   <link rel="modulepreload" href="/static/js/journey.js">
   <link rel="modulepreload" href="/static/js/activity.js">
   <link rel="modulepreload" href="/static/js/legal.js">
-  <link rel="modulepreload" href="/static/js/calc.js">
-  <link rel="modulepreload" href="/static/js/menutabs.js">
-  <link rel="modulepreload" href="/static/js/menusize.js">
   <link rel="modulepreload" href="/static/js/mailproof.js">
 </head>
 <body>
@@ -305,7 +281,7 @@
   </div>
   <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
   <noscript><p class="noscript">원가다이어리는 자바스크립트를 켜야 사용할 수 있습니다.</p></noscript>
-  <script type="module" src="/static/js/main.js?v=40"></script>
+  <script type="module" src="/static/js/main.js?v=41"></script>
   <script type="module" src="/static/js/inspect.js"></script>
 </body>
 </html>

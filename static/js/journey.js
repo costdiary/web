@@ -15,6 +15,17 @@ let maxScroll = 0;
 let sentScroll = 0;
 const sentOnce = new Set();
 
+/* 운영자 본인과 점검용 브라우저는 통계에서 뺀다. 운영자로 로그인한 적이 있거나 주소 끝에 ?notrack=1 을 붙여 연
+   브라우저는 이 표시를 남기고, 그 뒤로는 아무 단계도 보내지 않는다(?notrack=0 으로 되돌린다).
+   방문자 기기에는 생기지 않는 표시이고, 서버로 보내는 값도 아니다. */
+const MUTE_KEY = 'cd_notrack';
+export function muteThisBrowser(on = true) {
+  try { if (on) localStorage.setItem(MUTE_KEY, '1'); else localStorage.removeItem(MUTE_KEY); } catch { /* 저장소를 못 쓰면 그대로 둔다 */ }
+}
+export function muted() {
+  try { return localStorage.getItem(MUTE_KEY) === '1'; } catch { return false; }
+}
+
 function newId() {
   const a = new Uint8Array(12);
   (window.crypto || window.msCrypto).getRandomValues(a);
@@ -56,7 +67,7 @@ function flush(leaving = false) {
 
 /* 단계 하나. once=false 면 같은 단계를 여러 번 보낸다(가입 창 열기·닫기·오류처럼). */
 export function step(name, detail = '', { once = true, now = false } = {}) {
-  if (off) return;
+  if (off || muted()) return;
   const k = `${name}|${once ? '' : Math.random()}`;
   if (once && sentOnce.has(k)) return;
   sentOnce.add(k);
@@ -98,6 +109,8 @@ function onScroll() {
 /* 소셜 가입·로그인은 다른 사이트를 거쳐 첫 화면으로 ?joined=kakao / ?login=kakao 를 붙여 돌아온다.
    analytics.js 가 주소를 지우기 전에(이 파일이 먼저 실행됨) 읽어 둔다. */
 const q = new URLSearchParams(location.search);
+if (q.get('notrack') === '1') muteThisBrowser(true);
+else if (q.get('notrack') === '0') muteThisBrowser(false);
 const socialJoined = q.get('joined');
 const socialLogin = q.get('login');
 

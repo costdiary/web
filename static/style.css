@@ -2627,6 +2627,12 @@ a.id-term-name:hover { text-decoration: underline; }
 .qs-add .select { width: auto; flex: none; }
 .qs-blank { margin-top: 8px; }
 .qs-own { margin: 0; }
+/* 처음 시작 화면: 배달앱 고르기와 배달 한 건 남는 돈 (2026-12-19) */
+.qs-apps { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
+.qs-apps-q { font-weight: 700; margin-right: 4px; }
+.qs-app { min-height: 44px; padding: 0 16px; font-size: 1rem; }
+.qs-dl { margin: -2px 0 2px; }
+@media (max-width: 480px) { .qs-apps-q { flex: 1 0 100%; margin-right: 0; } }
 .m-newing { margin-left: 4px; vertical-align: middle; }
 .paste-entry { margin-bottom: 16px; }
 .paste-h { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }

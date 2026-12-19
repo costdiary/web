@@ -1,9 +1,11 @@
 /* 처음 시작: 메뉴 하나 원가 내보기(#/start).
    빈 가게도 한 화면에서 끝나게 한다: 메뉴 이름 찾기 → 필요한 재료와 1인분 양이 채워짐 →
    재료마다 "얼마에 얼마나 샀는지"만 적기 → 판매가 → 한 그릇 재료비와 남는 돈이 바로 보임 → 저장.
-   저장은 /api/recipe/confirm 하나로 식자재(첫 가격 포함)와 메뉴를 함께 만든다. */
+   저장은 /api/recipe/confirm 하나로 식자재(첫 가격 포함)와 메뉴를 함께 만든다.
+   판매가 아래에서 배달앱을 고르면 수수료와 배달비를 뺀 배달 한 건 남는 돈도 같이 보여 주고,
+   저장할 때 그 앱을 켠다(첫 화면에서 배달 계산을 보고 가입한 사장님이 같은 숫자를 바로 다시 보게). */
 import { h, api, app, numInput, selectOf, parseNum, n0, nT, nPrice, busy, toast, errMsg, go, fill, UI_UNITS } from './core.js';
-import { effUnitCost } from './calc.js';
+import { effUnitCost, offerApps, toEnable, deliveryLine } from './calc.js';
 import { localSuggest } from './ui.js';
 
 const BASE = { g: 1, kg: 1000, ml: 1, L: 1000, 개: 1 };
@@ -21,7 +23,15 @@ export async function render(box) {
   let saveKey = '';
   let saved = false;
   // 이미 넣어 둔 식자재는 그 단가로 바로 계산한다(산 가격을 다시 적지 않게).
-  const mine = await api('/api/ingredients').then((r) => r.items).catch(() => []);
+  // 배달앱 요율은 못 받아 와도 원가 계산은 그대로 되게 빈 목록으로 둔다.
+  const [mine, chanItems] = await Promise.all([
+    api('/api/ingredients').then((r) => r.items).catch(() => []),
+    api('/api/channels').then((r) => r.items).catch(() => []),
+  ]);
+  const apps = offerApps(chanItems);
+  const pickedApps = new Set(apps.filter((a) => a.on).map((a) => a.key)); // 이미 켜 둔 앱은 늘 계산한다
+  const target = app.me.settings.target_cost_ratio;
+  const vat = app.me.settings.vat_mode;
   const mineById = new Map(mine.map((i) => [i.id, i]));
   const mineByName = new Map(mine.map((i) => [i.name, i]));
 
@@ -135,6 +145,22 @@ export async function render(box) {
   const result = h('div', { class: 'qs-result', role: 'status', 'aria-live': 'polite' });
   const save = h('button', { class: 'btn is-lg', type: 'button', disabled: !canWrite }, '이 메뉴 저장하고 자세히 보기');
 
+  /* 배달앱 고르기: 아직 안 켠 앱만 묻는다. 누르면 그 앱의 지금 요율(안 맞췄으면 기본 요율)로 바로 계산한다. */
+  const askApps = apps.filter((a) => !a.on);
+  const appsRow = askApps.length
+    ? h('div', { class: 'qs-apps', role: 'group', 'aria-label': '배달앱 고르기' },
+      h('span', { class: 'qs-apps-q' }, '배달앱에서도 파세요?'),
+      askApps.map((a) => {
+        const b = h('button', { class: 'chip qs-app', type: 'button', 'aria-pressed': 'false', disabled: !canWrite }, a.short);
+        b.addEventListener('click', () => {
+          if (pickedApps.has(a.key)) pickedApps.delete(a.key); else pickedApps.add(a.key);
+          b.setAttribute('aria-pressed', String(pickedApps.has(a.key)));
+          recalc();
+        });
+        return b;
+      }))
+    : null;
+
   /* 재료 더하기: 템플릿에 없는 내 재료(순살, 소스 등)나 빈 메뉴의 재료를 한 줄씩 넣는다. */
   const addName = h('input', { class: 'input', type: 'text', maxLength: 60, autocomplete: 'off', placeholder: '재료 이름 (예: 순살)', 'aria-label': '더할 재료 이름' });
   const addKind = selectOf([['g', '무게(g)'], ['ml', '부피(ml)'], ['ea', '개수(개)']], 'g', { 'aria-label': '재는 방법' });
@@ -192,8 +218,27 @@ export async function render(box) {
     } else {
       kids.push(h('p', { class: 'small muted' }, '판매가를 넣으면 남는 돈과 원가율이 나와요.'));
     }
+    const chosen = chanItems.filter((c) => pickedApps.has(c.key));
+    const dl = chosen.map((c) => [c, deliveryLine(total, price, c, target, vat)]).filter(([, d]) => d);
+    for (const [c, d] of dl) {
+      const st = c.state;
+      kids.push(
+        h('div', { class: 'qs-big' }, h('span', null, `${d.short} 배달 한 건에 남는 돈`), h('b', { class: `num${d.profit < 0 ? ' qs-neg' : ''}` }, `${n0(d.profit)}원`)),
+        h('p', { class: 'xs muted qs-dl' },
+          `중개이용료 ${nT(st.fee_pct)}%, 결제수수료 ${nT(st.pay_pct)}%${st.delivery_fee > 0 ? `, 배달비 ${n0(st.delivery_fee)}원` : ''} 기준으로 ${n0(d.charges)}원을 떼요${st.vat_extra && vat !== 'excl' ? '(부가세 포함)' : ''}.`,
+          d.recommended_price > price ? ` 목표 원가율 ${nT(target)}%에 맞추려면 배달 판매가는 ${n0(d.recommended_price)}원이에요.` : ''));
+    }
     if (missing) kids.push(h('p', { class: 'small qs-warn' }, `가격을 안 넣은 재료 ${missing}가지는 재료비에서 빠졌어요. 나중에 명세서로 채워도 돼요.`));
-    kids.push(h('p', { class: 'xs muted' }, '1인분 양은 보통 어림값이에요. 저장한 뒤 메뉴 화면에서 배달앱 수수료를 뺀 배달 한 건 남는 돈까지 볼 수 있어요.'));
+    if (dl.length) {
+      const basic = dl.some(([c]) => !c.configured);
+      const unsure = dl.filter(([c]) => !c.configured && !c.fee_verified).map(([, d]) => d.short);
+      kids.push(h('p', { class: 'xs muted' },
+        basic ? '배달은 기본 요율로 계산한 값이라 우리 가게와 다를 수 있어요. 저장하면 고른 앱이 켜지고, 요율은 \'배달앱 수수료\'에서 맞출 수 있어요.' : '배달은 배달앱 수수료에 넣어 둔 요율로 계산했어요.',
+        unsure.length ? ` ${unsure.join(', ')} 요율은 공식 안내에서 확인하지 못한 값이니 정산내역서와 맞춰 보세요.` : ''));
+    } else if (askApps.length && !pickedApps.size) {
+      kids.push(h('p', { class: 'xs muted' }, '배달앱을 고르면 수수료와 배달비를 뺀 배달 한 건 남는 돈도 나와요.'));
+    }
+    kids.push(h('p', { class: 'xs muted' }, '1인분 양은 보통 어림값이에요. 저장한 뒤 메뉴 화면에서 고칠 수 있어요.'));
     fill(result, ...kids);
   }
 
@@ -221,11 +266,20 @@ export async function render(box) {
       body.lines.push(ln);
     }
     let res;
+    let appFail = 0;
     try {
-      res = await busy(save, () => api('/api/recipe/confirm', { method: 'POST', body, key: saveKey }));
+      res = await busy(save, async () => {
+        const r = await api('/api/recipe/confirm', { method: 'POST', body, key: saveKey });
+        // 고른 배달앱을 켠다. 메뉴는 이미 저장됐으니 여기서 실패해도 메뉴 화면으로 간다.
+        for (const t of toEnable(chanItems, [...pickedApps])) {
+          try { await api(`/api/channels/${t.key}`, { method: 'PUT', body: t.body }); } catch { appFail += 1; }
+        }
+        return r;
+      });
     } catch (e) { toast(errMsg(e), 'err'); return; }
     saved = true;
-    toast(`'${res.item.name}' 메뉴를 저장했어요.`);
+    if (appFail) toast(`'${res.item.name}' 메뉴는 저장했어요. 배달앱은 켜지 못했으니 메뉴 화면의 수수료 설정에서 켜 주세요.`, 'err');
+    else toast(`'${res.item.name}' 메뉴를 저장했어요.`);
     go(`#/menus/${res.item.id}`);
   }
 
@@ -241,13 +295,14 @@ export async function render(box) {
       h('section', { class: 'sheet' },
         h('div', { class: 'sheet-h' }, h('h2', null, '3. 판매가')),
         h('label', { class: 'qs-sale' }, h('span', null, `${tpl.name} 한 그릇`), sale, h('span', null, '원')),
+        appsRow,
         result,
         h('div', { style: 'margin-top:14px' }, save)));
     recalc();
     first = snap();
   }
   // 재료나 가격을 넣다가 저장 안 하고 나가면 한 번 묻는다(main.js). 2026-12-15: 여기서 넣은 걸 잃은 사장님이 있었다.
-  const snap = () => JSON.stringify([findIn.value, sale.value, lines.map((r) => [r.l.name, r.on, r.qty.value, r.packSize.value, r.packUnit.value, r.price.value])]);
+  const snap = () => JSON.stringify([findIn.value, sale.value, [...pickedApps], lines.map((r) => [r.l.name, r.on, r.qty.value, r.packSize.value, r.packUnit.value, r.price.value])]);
   let first = null;
   app.leaveGuard = () => canWrite && !saved && !!tpl && first !== null && snap() !== first;
 
